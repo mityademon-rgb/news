@@ -1,0 +1,48 @@
+name: TIMECODE announcement delivery status 2026-12-11
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/timecode-announcement-status-20261211.yml']
+permissions:
+  contents: read
+concurrency:
+  group: timecode-announcement-status-20261211
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - run: |
+          bash scripts/check-project-documentation.sh HEAD^ HEAD
+          git diff --check HEAD^ HEAD
+      - env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=12 root@217.149.24.242 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          curl -fsS --max-time 5 http://127.0.0.1:8097/health >/dev/null
+          python3 - <<'PY'
+          import collections
+          import json
+          import sqlite3
+          db = sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro', uri=True)
+          rows = db.execute(
+              'SELECT chat, delivered FROM notification_outbox WHERE day=? AND message_key=?',
+              ('2026-12-11', 'announcement-2026-12-11-back')).fetchall()
+          max_ids = {row[0] for row in db.execute(
+              "SELECT user_id FROM messenger_identities WHERE platform='max'")}
+          totals = collections.Counter()
+          for chat, status in rows:
+              totals[('MAX' if json.loads(chat) in max_ids else 'Telegram') + ':' + str(status)] += 1
+          print('DELIVERY', json.dumps(totals, sort_keys=True))
+          PY
+          REMOTE
