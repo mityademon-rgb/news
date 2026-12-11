@@ -1,0 +1,92 @@
+name: TIMECODE announcement 2026-12-11
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/timecode-announcement-20261211.yml']
+permissions:
+  contents: read
+concurrency:
+  group: timecode-announcement-20261211
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - run: |
+          bash scripts/check-project-documentation.sh HEAD^ HEAD
+          git diff --check HEAD^ HEAD
+      - env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=12 root@217.149.24.242 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          curl -fsS --max-time 5 http://127.0.0.1:8097/health >/dev/null
+          set -a
+          . /etc/timecode-bot.env
+          set +a
+          python3 - <<'PY'
+          import collections
+          import datetime
+          import json
+          import os
+          import sqlite3
+          import time
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+
+          day = datetime.datetime.now(ZoneInfo('Europe/Moscow')).date().isoformat()
+          if day != '2026-12-11':
+              raise SystemExit('Announcement expired')
+          key = 'announcement-2026-12-11-back'
+          body = ('Ура! Я снова с вами, и все функции доступны! 🎬\n\n'
+                  'Помните, что я могу не только занять ваше свободное время, но и помочь вам что-нибудь '
+                  'написать, придумать и воплотить.\n\n'
+                  'Скорее открывайте приложение! https://timecode-lab.ru/tc/')
+          os.umask(0o077)
+          directory = Path('/var/backups/timecode-announcements')
+          directory.mkdir(mode=0o700, exist_ok=True)
+          db = sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=rw', uri=True, timeout=15)
+          backup = directory / (key + '-' + str(time.time_ns()) + '.sqlite3')
+          with sqlite3.connect(backup) as snapshot:
+              db.backup(snapshot)
+          group = os.getenv('PUBLIC_CHAT_ID', '').strip()
+          with db:
+              targets = {row[0] for row in db.execute('SELECT id FROM users')}
+              if group:
+                  targets.add(int(group) if group.lstrip('-').isdigit() else group)
+              if not targets:
+                  raise SystemExit('No recipients')
+              db.executemany(
+                  'INSERT OR IGNORE INTO notification_outbox(day,message_key,chat,body,keyboard) VALUES(?,?,?,?,?)',
+                  [(day, key, json.dumps(chat), body, 'null') for chat in targets])
+          for _ in range(24):
+              rows = db.execute(
+                  'SELECT chat,delivered FROM notification_outbox WHERE day=? AND message_key=?',
+                  (day, key)).fetchall()
+              if all(status != 0 for _, status in rows):
+                  break
+              time.sleep(5)
+          columns = {row[1] for row in db.execute('PRAGMA table_info(messenger_identities)')}
+          max_ids = set()
+          if {'internal_id', 'platform'} <= columns:
+              max_ids = {row[0] for row in db.execute(
+                  "SELECT internal_id FROM messenger_identities WHERE platform='max'")}
+          elif {'internal_id', 'messenger'} <= columns:
+              max_ids = {row[0] for row in db.execute(
+                  "SELECT internal_id FROM messenger_identities WHERE messenger='max'")}
+          totals = collections.Counter()
+          for chat, status in rows:
+              platform = ('MAX' if json.loads(chat) in max_ids else 'Telegram') if max_ids else 'all'
+              totals[platform + ':' + str(status)] += 1
+          print('DELIVERY', json.dumps(totals, sort_keys=True))
+          PY
+          REMOTE
