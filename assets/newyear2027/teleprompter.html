@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#102625"><title>TIME:CODE · Новогодний телесуфлёр</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#102625"><title>TIME:CODE · Новогодний телесуфлёр</title><meta name="timecode-version" content="20261215-holiday-v3">
 <style>
 *{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;color:#fff4db;background:#102625;font:17px/1.5 system-ui,sans-serif}main{max-width:680px;margin:auto;padding:16px 16px 32px}.hero{padding:18px;border-radius:20px;background:#1a3b3b url(cover.svg) center/cover;min-height:180px;display:grid;align-content:end}.hero h1{font-size:clamp(28px,6vw,46px);margin:0;width:max-content;max-width:100%;background:#102625dc;padding:8px 14px;border-radius:12px}.hero small{background:#102625dc;padding:4px 10px;width:max-content;border-radius:8px}label{display:block;font-weight:700;margin:16px 0 6px}input{width:100%;accent-color:#e8bc66}input[type=text]{font:inherit;padding:14px;border:1px solid #acb7ac;background:#0a1c1e;color:white;border-radius:12px}button,a.action{font:inherit;font-weight:bold;color:#102625;background:#f2d18a;border:0;border-radius:12px;padding:13px 15px;text-decoration:none;cursor:pointer;min-height:44px}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #5ae1c2}.secondary{background:#224541;color:#fff4db;border:1px solid #82a89c}.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.actions button{flex:1 1 190px}.preview{padding:16px;background:#193b3c;border:1px solid #528e7e;border-radius:14px;white-space:pre-wrap}.controls{display:grid;grid-template-columns:1fr 1fr;gap:14px}.controls label{font-size:15px}.hint{font-size:14px;color:#c5d5ce}.error{padding:12px;background:#6c2630;color:#fff;border-radius:12px}.back{display:inline-block;color:#ffe1a3;margin-top:18px}p{margin:10px 0}
 #stage{position:fixed;inset:0;background:#080b0b;color:white;z-index:10;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overflow:hidden}.view{flex:1;min-height:0;position:relative;overflow:hidden}#camera{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;transform:scaleX(-1);background:#121c1d}.shade{position:absolute;inset:0;background:linear-gradient(180deg,#000a,transparent 58%);pointer-events:none}.read-window{position:absolute;top:0;left:0;right:0;height:40%;overflow:hidden;mask-image:linear-gradient(180deg,#000 0%,#000 85%,transparent);pointer-events:none}#read{height:100%;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;padding:7vh 7vw 32vh;text-align:center;line-height:1.35;font-weight:650;white-space:pre-wrap;text-shadow:0 2px 6px #000,0 1px 3px #000}.marker{position:absolute;top:8vh;left:2px;border-top:9px solid transparent;border-bottom:9px solid transparent;border-left:12px solid #f2d18a;pointer-events:none}.status{position:absolute;bottom:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;pointer-events:none}.status span{background:#0b1416dd;border-radius:8px;padding:7px 10px}.rec{color:#ffb6b9}.bar{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;padding:9px;background:#162522}.bar button{font-size:14px;padding:10px 12px}.bar .record{background:#b7253c;color:white}.bar .stop{background:#f2d18a;color:#102625}.bar .quiet{background:#294644;color:#fff4db}.bar .close{background:#294644;color:white}.bar .stop:disabled{opacity:.55}.counter{position:absolute;inset:0;display:grid;place-items:center;background:#101b1b8c;font-size:clamp(70px,25vw,130px);font-weight:900;pointer-events:none}.stagehint{font-size:12px;padding:7px 10px;text-align:center;background:#102625;color:#e0e6dc}.practice .shade,.practice #camera,.practice .status{display:none}.practice .read-window{height:100%;mask-image:none;pointer-events:auto}.practice #read{padding:18vh 7vw 40vh}.practice .marker{top:19vh}#result{margin-top:22px;border:1px solid #528e7e;border-radius:16px;padding:14px;background:#193b3c}#result h2{margin:0 0 10px;font-size:21px}#result video{width:100%;max-height:58vh;background:black;border-radius:10px;display:block}#result a.action{display:inline-flex;align-items:center;justify-content:center;flex:1 1 190px}#resultStatus{font-size:14px} @media(orientation:landscape) and (max-height:550px){.read-window{height:62%}.bar{padding:5px}.bar button{font-size:12px;min-height:36px;padding:6px 10px}.stagehint{display:none}.status{bottom:4px}}
-select{width:100%;font:inherit;padding:14px;border:1px solid #acb7ac;background:#0a1c1e;color:white;border-radius:12px}.variant-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}.variant-row span{font-size:14px;color:#c5d5ce}.variant-row button{font-size:15px}.holiday-effects{margin:18px 0;padding:14px 16px 8px;border:1px solid #d3b568;border-radius:16px;background:#1a3b3b}.holiday-effects legend{font-weight:850;color:#ffe1a3;padding:0 6px}.fx-choice{display:flex;align-items:flex-start;gap:12px;margin:9px 0 15px;cursor:pointer}.fx-choice input{width:24px;height:24px;flex:none;margin-top:3px}.fx-choice strong,.fx-choice small{display:block}.fx-choice small{font-weight:400;color:#c5d5ce;font-size:13px;margin-top:3px}#fxCanvas{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;transform:scaleX(-1);pointer-events:none}.practice #fxCanvas{display:none!important}</style></head>
+select{width:100%;font:inherit;padding:14px;border:1px solid #acb7ac;background:#0a1c1e;color:white;border-radius:12px}.variant-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}.variant-row span{font-size:14px;color:#c5d5ce}.variant-row button{font-size:15px}.holiday-effects{margin:18px 0;padding:14px 16px 8px;border:1px solid #d3b568;border-radius:16px;background:#1a3b3b}.holiday-effects legend{font-weight:850;color:#ffe1a3;padding:0 6px}.fx-choice{display:flex;align-items:flex-start;gap:12px;margin:9px 0 15px;cursor:pointer}.fx-choice input{width:24px;height:24px;flex:none;margin-top:3px}.fx-choice strong,.fx-choice small{display:block}.fx-choice small{font-weight:400;color:#c5d5ce;font-size:13px;margin-top:3px}#fxCanvas{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;pointer-events:none}.intro-playing .read-window,.intro-playing .marker,.intro-playing .shade{visibility:hidden}.practice #fxCanvas{display:none!important}</style></head>
 <body><main id="setup"><div class="hero"><small>TIME:CODE KIDS · 2027</small><h1>С любовью!</h1></div>
 <p>Выбери, кого хочешь поздравить. Можно записать отдельный ролик для каждого!</p><label for="recipient">Кому записываем поздравление?</label><select id="recipient"><option value="mom">Маме</option><option value="dad">Папе</option><option value="grandma">Бабушке</option><option value="grandpa">Дедушке</option><option value="sibling">Брату или сестре</option><option value="friend">Другу или подруге</option><option value="other">Другому близкому человеку</option></select><label for="name">Имя или обращение</label><input id="name" type="text" maxlength="60" placeholder="Например: Мамочка, Дедушка, Аня…" autocomplete="off"><div class="variant-row"><button id="nextText" type="button" class="secondary">↻ Другой текст</button><span id="variantLabel" role="status">Вариант 1 из 3</span></div>
 <div class="controls"><div><label for="size">Размер текста <span id="sizeVal">32</span></label><input type="range" id="size" min="22" max="60" value="32"></div><div><label for="speed">Скорость <span id="speedVal">35</span></label><input type="range" id="speed" min="12" max="90" value="35"></div></div>
 <div class="preview" id="preview"></div>
-<fieldset class="holiday-effects"><legend>Новогоднее оформление видео</legend><label class="fx-choice"><input type="checkbox" id="fxSnow"><span><strong>❄ Падающий снег</strong><small>Лёгкие снежинки поверх видео, не закрывают лицо намеренно.</small></span></label><label class="fx-choice"><input type="checkbox" id="fxMusic"><span><strong>♫ Тихая музыка</strong><small>Нежная оригинальная мелодия с колокольчиками. Голос звучит громче.</small></span></label><p class="hint" id="fxNotice">Выбери один или оба эффекта перед записью. Они сохраняются в самом видео. Музыку услышишь при просмотре дубля. Можно оставить оба выключенными.</p></fieldset>
+<fieldset class="holiday-effects"><legend>Новогоднее оформление видео</legend><label class="fx-choice"><input type="checkbox" id="fxSnow" checked><span><strong>❄ Падающий снег</strong><small>Крупные узорчатые снежинки, медленно падающие по краям кадра.</small></span></label><label class="fx-choice"><input type="checkbox" id="fxMusic" checked><span><strong>♫ Тихая музыка</strong><small>Нежная оригинальная мелодия с колокольчиками. Голос звучит громче.</small></span></label><label class="fx-choice"><input type="checkbox" id="fxIntro" checked><span><strong>✦ Новогодняя заставка</strong><small>Две секунды праздничной открытки «С Новым 2027 годом!» перед поздравлением.</small></span></label><p class="hint" id="fxNotice">Все три эффекта включены. Можно выключить любой. Музыку услышишь при просмотре; оформление попадёт в готовый файл.</p></fieldset>
 <div class="actions"><button id="openCamera" type="button">📹 Камера и запись</button><button id="start" type="button" class="secondary">Только суфлёр</button></div><p id="error" class="error" role="alert" hidden></p>
 <p class="hint">Для записи на телефон разреши доступ к фронтальной камере и микрофону. Для студийной камеры выбери «Только суфлёр». Имя и видео не отправляются на сервер; текст суфлёра не попадает в видеозапись.</p>
 <section id="result" hidden><h2>Твоё поздравление</h2><video id="playback" controls playsinline preload="metadata"></video><div class="actions"><button id="share" type="button" hidden>Сохранить / поделиться</button><a id="download" class="action" download>Скачать видео</a><button id="retake" class="secondary" type="button">Записать ещё дубль</button><button id="another" class="secondary" type="button">Поздравить ещё кого-нибудь</button></div><p id="resultStatus" role="status">Посмотри запись и сохрани файл на телефон, прежде чем закрыть страницу.</p></section>
@@ -37,7 +37,7 @@ let fxState=null;
 function disposeEffects(){
  const fx=fxState;fxState=null;$("fxCanvas").hidden=true;
  if(!fx)return;
- cancelAnimationFrame(fx.raf);
+ cancelAnimationFrame(fx.raf);clearTimeout(fx.introTimer);stage.classList.remove("intro-playing");
  if(fx.music){try{fx.music.stop()}catch(e){}try{fx.music.disconnect()}catch(e){}}
  for(const track of fx.generated)try{track.stop()}catch(e){}
  if(fx.audio&&fx.audio.state!=="closed")fx.audio.close().catch(()=>{});
@@ -60,42 +60,79 @@ function originalMusic(ctx){
 }
 function prepareEffects(){
  disposeEffects();
- const snow=$("fxSnow").checked,music=$("fxMusic").checked;
- if(!snow&&!music)return {input:stream,snow:false,music:false};
- const fx={generated:[],raf:0,audio:null,music:null,snow,musicOn:music,input:null};fxState=fx;
+ const snow=$("fxSnow").checked,music=$("fxMusic").checked,intro=$("fxIntro").checked;
+ if(!snow&&!music&&!intro)return {input:stream,snow:false,music:false,intro:false};
+ const fx={generated:[],raf:0,audio:null,music:null,snow,musicOn:music,intro,input:null,recordStart:0,introTimer:0};fxState=fx;
  let video=stream.getVideoTracks()[0],audio=stream.getAudioTracks()[0];
  try{
   if(!video||!audio)throw Error("Нет камеры или микрофона.");
-  if(snow){
+  if(snow||intro){
    const canvas=$("fxCanvas");
-   if(typeof canvas.captureStream!=="function")throw Error("Этот браузер не поддерживает снег в записи. Сними галочку «Падающий снег».");
+   if(typeof canvas.captureStream!=="function")throw Error("Этот браузер не поддерживает видеооформление. Отключи снег и заставку.");
    if(camera.readyState<2||!camera.videoWidth||!camera.videoHeight)throw Error("Камера ещё готовится. Попробуй нажать запись ещё раз.");
    const scale=Math.min(1,1280/Math.max(camera.videoWidth,camera.videoHeight));canvas.width=Math.max(2,Math.floor(camera.videoWidth*scale/2)*2);canvas.height=Math.max(2,Math.floor(camera.videoHeight*scale/2)*2);
    const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Не удалось подготовить снег.");
-   const w=canvas.width,h=canvas.height,unit=Math.min(w,h),particles=Array.from({length:42},(_,i)=>({x:((i*73+11)%101)/101,y:((i*47+17)%103)/103,r:(.0018+(i%5)*.00065)*unit,v:.025+(i%7)*.006,phase:i*1.83,alpha:.35+(i%5)*.1}));
+   const w=canvas.width,h=canvas.height,unit=Math.min(w,h);
+   // Deliberately sparse, ornamental six-arm crystals. Stay out of the central face area.
+   const flakes=Array.from({length:16},(_,i)=>({
+     x:i%2===0?.045+((i*37)%100)/100*.17:.785+((i*53)%100)/100*.17,
+     y:((i*37+13)%101)/101,r:unit*(i<6?.026+(i%3)*.008:.012+(i%4)*.004),
+     v:.025+(i%5)*.009,phase:i*1.83,rotation:i*.91,spin:(i%2?1:-1)*(.055+(i%4)*.025),
+     alpha:i<6?.78:.38+(i%3)*.13,form:i%3
+   }));
+   function crystal(x,y,r,angle,alpha,form){
+     ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.globalAlpha=alpha;ctx.strokeStyle="#f2fbff";ctx.lineWidth=Math.max(1.05,r*.085);ctx.lineCap="round";ctx.lineJoin="round";
+     ctx.shadowColor="#9acaff";ctx.shadowBlur=r*.11;
+     ctx.beginPath();
+     for(let k=0;k<6;k++){
+       ctx.save();ctx.rotate(k*Math.PI/3);ctx.moveTo(0,0);ctx.lineTo(0,-r);
+       for(const at of [.47,.76]){let y=-r*at,len=r*(at===.47?.26:.18);ctx.moveTo(0,y);ctx.lineTo(-len,y-len*.85);ctx.moveTo(0,y);ctx.lineTo(len,y-len*.85)}
+       ctx.restore();
+     }
+     ctx.stroke();
+     if(form!==1){ctx.beginPath();for(let j=0;j<=6;j++){const a=j*Math.PI/3-Math.PI/2,xx=Math.cos(a)*r*.23,yy=Math.sin(a)*r*.23;if(j===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy)}ctx.stroke()}
+     ctx.restore();
+   }
+   function drawSnow(t){for(const p of flakes){const x=(p.x+Math.sin(t*.52+p.phase)*.025)*w,y=((p.y+t*p.v)%1.12-.06)*h;crystal(x,y,p.r,p.rotation+t*p.spin,p.alpha,p.form)}}
+   function postcard(t){
+     const g=ctx.createLinearGradient(0,0,w,h);g.addColorStop(0,"#102d44");g.addColorStop(.52,"#194b49");g.addColorStop(1,"#122337");ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+     const halo=ctx.createRadialGradient(w*.5,h*.43,0,w*.5,h*.43,Math.max(w,h)*.6);halo.addColorStop(0,"rgba(255,215,145,.23)");halo.addColorStop(1,"rgba(255,215,145,0)");ctx.fillStyle=halo;ctx.fillRect(0,0,w,h);
+     const inset=unit*.045;ctx.strokeStyle="#d6b570";ctx.lineWidth=unit*.0025;ctx.strokeRect(inset,inset,w-2*inset,h-2*inset);
+     for(let i=0;i<20;i++){const x=w*(.07+.86*i/19),y=h*.095+Math.sin(i/19*Math.PI)*h*.038;ctx.beginPath();ctx.fillStyle=i%3===0?"#fff0c4":"#e4be71";ctx.shadowColor="#fbe6ab";ctx.shadowBlur=unit*.016;ctx.arc(x,y,unit*.005,0,Math.PI*2);ctx.fill()}ctx.shadowBlur=0;
+     for(let i=0;i<12;i++){const x=(i%2?.87:.13)*w+Math.sin(i*2.7)*w*.05,y=(.19+(i*.137)% .67)*h;crystal(x,y,unit*(.018+(i%4)*.009),i*.71+t*.09,.65,i%3)}
+     ctx.textAlign="center";ctx.textBaseline="middle";
+     const portrait=h>w;
+     ctx.fillStyle="#fff0ca";ctx.font="700 "+Math.round(unit*.09)+"px Georgia, serif";ctx.fillText("С Новым",w/2,h*.37,w*.8);ctx.fillText("годом!",w/2,h*.47,w*.8);
+     ctx.fillStyle="#f9d383";ctx.font="900 "+Math.round(unit*.22)+"px system-ui, sans-serif";ctx.fillText("2027",w/2,h*.65,w*.79);
+     ctx.fillStyle="#e8e1c8";ctx.font="700 "+Math.round(unit*.038)+"px system-ui, sans-serif";ctx.fillText("TIME:CODE KIDS",w/2,h*.79,w*.72);
+   }
    const begin=performance.now();let last=-Infinity;
    function draw(now){
     if(fxState!==fx)return;
     if(now-last>=1000/25-2){
-     last=now;ctx.drawImage(camera,0,0,w,h);const t=(now-begin)/1000;
-     for(const p of particles){const x=(p.x+Math.sin(t*.7+p.phase)*.025+1)%1,y=(p.y+t*p.v)%1;ctx.beginPath();ctx.fillStyle="rgba(255,255,255,"+(p.alpha*(x>.27&&x<.73&&y>.17&&y<.7?.46:1))+")";ctx.arc(x*w,y*h,p.r,0,Math.PI*2);ctx.fill()}
+     last=now;const t=(now-begin)/1000,recT=fx.recordStart?(now-fx.recordStart)/1000:-1;
+     ctx.globalAlpha=1;
+     if(intro&&recT>=0&&recT<2){postcard(recT)}
+     else{
+       ctx.drawImage(camera,0,0,w,h);
+       if(snow)drawSnow(t);
+     }
     }
     fx.raf=requestAnimationFrame(draw);
    }
    draw(begin);const captured=canvas.captureStream(25);const track=captured.getVideoTracks()[0];if(!track)throw Error("Не удалось включить снег. Отключи эффект и повтори.");
    fx.generated.push(track);video=track;canvas.hidden=false;
   }
-  if(music){
-   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error("Этот браузер не поддерживает музыкальный фон. Сними галочку «Тихая музыка».");
-   const ac=new AC();fx.audio=ac;const dst=ac.createMediaStreamDestination(),voice=ac.createMediaStreamSource(stream),voiceGain=ac.createGain(),musicGain=ac.createGain(),source=ac.createBufferSource();
+  if(music||intro){
+   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error("Этот браузер не поддерживает обработку звука. Отключи музыку и заставку.");
+   const ac=new AC();fx.audio=ac;const dst=ac.createMediaStreamDestination(),voice=ac.createMediaStreamSource(stream),voiceGain=ac.createGain();fx.voiceGain=voiceGain;
    // Only the recorded mix receives music; no speaker monitoring or acoustic echo.
-   voiceGain.gain.value=.93;musicGain.gain.value=.18;source.buffer=originalMusic(ac);source.loop=true;
-   voice.connect(voiceGain);voiceGain.connect(dst);source.connect(musicGain);musicGain.connect(dst);
-   fx.music=source;fx.nodes=[voice,voiceGain,musicGain,dst];audio=dst.stream.getAudioTracks()[0];if(!audio)throw Error("Не удалось добавить музыкальный фон.");
+   voiceGain.gain.value=intro?0:.93;voice.connect(voiceGain);voiceGain.connect(dst);fx.nodes=[voice,voiceGain,dst];
+   if(music){const musicGain=ac.createGain(),source=ac.createBufferSource();musicGain.gain.value=.18;source.buffer=originalMusic(ac);source.loop=true;source.connect(musicGain);musicGain.connect(dst);fx.music=source;fx.nodes.push(musicGain,source)}audio=dst.stream.getAudioTracks()[0];if(!audio)throw Error("Не удалось добавить музыкальный фон.");
    fx.generated.push(audio);ac.resume().catch(()=>{});
   }
   fx.input=new MediaStream([video,audio]);
-  return {input:fx.input,snow,music,fx};
+  return {input:fx.input,snow,music,intro,fx};
  }catch(e){disposeEffects();throw e}
 }
 function setButtons(){const cam=mode==="camera",active=phase==="recording",busy=phase==="saving",waiting=phase==="countdown";$("record").hidden=!cam||active||busy||waiting;$("stopRec").hidden=!cam||(!active&&!busy&&!waiting);$("stopRec").disabled=busy;$("stopRec").textContent=waiting?"Отмена":"■ Стоп";$("pause").hidden=cam&&!active;$("reset").hidden=cam;$("reset").disabled=waiting;$("pause").disabled=waiting;$("close").disabled=busy;$("recStatus").textContent=active?"● REC":busy?"СОХРАНЕНИЕ":waiting?"ПРИГОТОВЬСЯ":"КАМЕРА · ГОТОВНОСТЬ";$("recStatus").classList.toggle("rec",active)}
@@ -115,17 +152,18 @@ function startRecord(){
  try{prepared=prepareEffects()}catch(e){$("stagehint").textContent=e.message||"Эффект недоступен. Выйди, отключи оформление и попробуй снова.";return}
  countdown(()=>{
   try{
-   if(prepared.music&&prepared.fx.audio.state!=="running")throw Error("Музыка не включилась. Выйди, отключи музыку или попробуй другой браузер.");
+   if(prepared.fx?.audio&&prepared.fx.audio.state!=="running")throw Error("Обработка звука не включилась. Выйди, отключи музыку и заставку или попробуй другой браузер.");
    chunks=[];recorder=pickRecorder(prepared.input);const current=recorder;let failed=false;
    current.ondataavailable=e=>{if(!failed&&e.data&&e.data.size)chunks.push(e.data)};
    current.onerror=()=>{failed=true;chunks=[];recorder=null;hideStage();error("Не удалось записать видео. Попробуй без эффектов или используй отдельную камеру.")};
    current.onstop=()=>{if(failed)return;const parts=chunks.slice();chunks=[];const mime=current.mimeType||parts[0]?.type||"video/webm";recorder=null;hideStage();if(!parts.length){error("Запись не получилась. Попробуй ещё раз.");return}showTake(new Blob(parts,{type:mime}),mime)};
+   if(prepared.intro){prepared.fx.recordStart=performance.now();stage.classList.add("intro-playing")}
    current.start(1000);
    if(prepared.music)prepared.fx.music.start();
    phase="recording";started=Date.now();clock=setInterval(elapsed,250);setButtons();
    const label=[prepared.snow?"снег":"",prepared.music?"музыка":""].filter(Boolean).join(" и ");
-   $("stagehint").textContent="Идёт запись"+(label?" · "+label:"")+". Читай спокойно, затем нажми «Стоп».";
-   runScroll();
+   const beginGreeting=()=>{if(phase!=="recording")return;stage.classList.remove("intro-playing");if(prepared.intro){const ac=prepared.fx.audio;prepared.fx.voiceGain.gain.setTargetAtTime(.93,ac.currentTime,.025)}$("stagehint").textContent="Идёт запись"+(label?" · "+label:"")+". Читай спокойно, затем нажми «Стоп».";runScroll()};
+   if(prepared.intro){$("pause").disabled=true;$("stagehint").textContent="Новогодняя заставка · приготовься говорить";prepared.fx.introTimer=setTimeout(()=>{$("pause").disabled=false;beginGreeting()},2000)}else beginGreeting();
   }catch(e){if(recorder&&recorder.state!=="inactive"){recorder.onstop=null;recorder.ondataavailable=null;try{recorder.stop()}catch(err){}}recorder=null;hideStage();error(e.message||"Браузер не смог начать запись. Попробуй без эффектов.")}
  });setButtons()
 }
@@ -135,12 +173,13 @@ async function shareTake(){if(!take)return;try{await navigator.share({files:[tak
 recipient.addEventListener("change",selectRecipient);$("nextText").onclick=()=>{variant=(variant+1)%templates[recipient.value].texts.length;positions[recipient.value]=variant;update()};name.addEventListener("input",update);size.addEventListener("input",update);speed.addEventListener("input",update);
 $("openCamera").onclick=openCamera;$("retake").onclick=openCamera;$("another").onclick=()=>{recipient.scrollIntoView({block:"center",behavior:"smooth"});recipient.focus({preventScroll:true})};$("record").onclick=startRecord;$("stopRec").onclick=finishRecord;$("share").onclick=shareTake;
 $("start").onclick=()=>{clearError();requestId++;$("openCamera").disabled=false;showStage("practice");countdown(()=>{phase="preview";setButtons();runScroll()});setButtons()};
-$("pause").onclick=()=>{if(running)stopScroll();else if(!ended)runScroll()};$("reset").onclick=()=>{countdown(()=>{phase="preview";setButtons();runScroll()});setButtons()};
+$("pause").onclick=()=>{if(stage.classList.contains("intro-playing"))return;if(running)stopScroll();else if(!ended)runScroll()};$("reset").onclick=()=>{countdown(()=>{phase="preview";setButtons();runScroll()});setButtons()};
 $("close").onclick=()=>{if(phase==="recording"){finishRecord();return}requestId++;hideStage()};
 function adjust(delta){speed.value=Math.max(12,Math.min(90,+speed.value+delta));$("speedVal").textContent=speed.value;$("stagehint").textContent="Скорость текста: "+speed.value}
 $("slower").onclick=()=>adjust(-5);$("faster").onclick=()=>adjust(5);
 document.addEventListener("visibilitychange",()=>{if(document.hidden){if(phase==="recording")finishRecord();else if(phase==="countdown"){cancelCount();disposeEffects();phase="preview";setButtons()}stopScroll()}});
 window.addEventListener("pagehide",()=>{requestId++;if(recorder&&recorder.state!=="inactive"){try{recorder.stop()}catch(e){}}release();stopScroll();cancelCount();clearInterval(clock)});
 selectRecipient();
+const hasCanvas=typeof $("fxCanvas").captureStream==="function",hasAudio=!!(window.AudioContext||window.webkitAudioContext);if(!hasCanvas){$("fxSnow").checked=false;$("fxSnow").disabled=true}if(!hasAudio){$("fxMusic").checked=false;$("fxMusic").disabled=true}if(!hasCanvas||!hasAudio){$("fxIntro").checked=false;$("fxIntro").disabled=true;$("fxNotice").textContent="В этом браузере часть оформления недоступна. Остальные эффекты и обычная запись сохранены."}
 })();
 </script></body></html>
