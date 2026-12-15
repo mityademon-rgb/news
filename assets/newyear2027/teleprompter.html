@@ -19,7 +19,7 @@
 (()=>{"use strict";
 const $=id=>document.getElementById(id),name=$("name"),size=$("size"),speed=$("speed"),read=$("read"),stage=$("stage"),count=$("count"),camera=$("camera");
 let running=false,raf=0,previous=0,pos=0,delay=0,clock=0,stream=null,recorder=null,chunks=[],mode="practice",phase="idle",take=null,takeUrl="",started=0,requestId=0,ended=false;
-const greeting=()=>{let n=name.value.trim()||"Мой близкий человек";n=n[0].toUpperCase()+n.slice(1);return n+", с Новым годом!\n\nЯ хочу, чтобы в новом году у тебя было больше радостных дней и поводов улыбаться.\n\nПусть сбудется то, о чём ты мечтаешь. Спасибо, что ты есть в моей жизни!\n\nС Новым 2027 годом! Крепко обнимаю!"};
+const greeting=()=>{let n=name.value.trim()||"Мой близкий человек";n=n[0].toUpperCase()+n.slice(1);return n+", с Новым годом!\n\nЯ хочу, чтобы в новом году у тебя всё было хорошо. Чтобы было поменьше забот и побольше дней, когда можно просто радоваться.\n\nМне очень нравится, когда мы вместе. Давай в новом году чаще смеяться, болтать и делать что-нибудь весёлое!\n\nСпасибо, что ты у меня есть. Я тебя очень люблю!\n\nС Новым годом! Обнимаю!"};
 function update(){const t=greeting();$("preview").textContent=t;read.textContent=t;read.style.fontSize=size.value+"px";$("sizeVal").textContent=size.value;$("speedVal").textContent=speed.value}
 function error(msg){$("error").textContent=msg;$("error").hidden=false}
 function clearError(){$("error").hidden=true}
