@@ -48,7 +48,7 @@
       accent: "yellow"
     }
   ];
-  const cinemaCatalog = [
+  const cinemaCatalog = [...(window.TIMECODE_EXTRA_CINEMA || []),
     {
         "id": "ivan-vasilievich",
         "category": "ours",
@@ -1856,6 +1856,7 @@
   }
 
   function sceneTemplate(scene) {
+    if (scene.type === "newyear-show" && window.TIMECODE_NEWYEAR) return window.TIMECODE_NEWYEAR.render(scene, state.scene, state.lesson.scenes.length);
     let html = baseSceneTemplate(scene);
     if (state.lesson?.id === "kids-newyear-2027" && scene.qrUrl) {
       html = html.replace(/<\/div><\/article>$/, '<p style="margin-top:14px"><a class="nav-button" href="' + escapeHtml(scene.qrUrl) + '" target="_blank" rel="noopener noreferrer">Открыть телесуфлёр ↗</a></p></div></article>');
@@ -2208,6 +2209,7 @@
   }
 
   function bindSceneActions(scene) {
+    if (scene.type === "newyear-show" && window.TIMECODE_NEWYEAR) window.TIMECODE_NEWYEAR.bind(scene, markAnswered);
     if (scene.type === "kids-ai" && window.TIMECODE_KIDS_AI) window.TIMECODE_KIDS_AI.bind(scene, markAnswered, state.lesson.id, state.scene);
 
     if (scene.type === "x70" && window.TIMECODE_X70) window.TIMECODE_X70.bind(scene, markAnswered, state.lesson.id, state.scene);
