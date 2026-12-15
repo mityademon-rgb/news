@@ -8031,7 +8031,7 @@ window.TIMECODE_TEACHER_GUIDES["kids-newyear-2027"] = {
           <a href="#/you-in-topic">Смотреть дальше <b>→</b></a>
         </div>
         <div class="topic-promo-poster">
-          <img src="./assets/you-in-topic-hosts-20261215.webp" alt="Ведущие молодёжного шоу «Ты в теме»" loading="lazy" />
+          <img src="./assets/you-in-topic-hosts-20261215.webp?v=2" alt="Ведущие молодёжного шоу «Ты в теме»" loading="lazy" />
           <strong class="topic-neon" aria-hidden="true">ТЫ В ТЕМЕ!</strong>
           <span class="topic-host-name topic-host-matvey">Матвей</span>
           <span class="topic-host-name topic-host-alexandra">Саша</span>
@@ -8141,7 +8141,7 @@ window.TIMECODE_TEACHER_GUIDES["kids-newyear-2027"] = {
             <p class="topic-lead">Тут не будет правильных ответов<br />и удобных тем.</p>
           </div>
           <div class="topic-hosts">
-            <img src="./assets/you-in-topic-hosts-20261215.webp" alt="Ведущие шоу «Ты в теме»" />
+            <img src="./assets/you-in-topic-hosts-20261215.webp?v=2" alt="Ведущие шоу «Ты в теме»" />
             <strong class="topic-neon" aria-hidden="true">ТЫ В ТЕМЕ!</strong>
             <span class="topic-host-name topic-host-matvey">Матвей</span>
             <span class="topic-host-name topic-host-alexandra">Саша</span>
@@ -10091,7 +10091,7 @@ window.TIMECODE_TEACHER_GUIDES["kids-newyear-2027"] = {
         <div class="about-work-grid">
           <article class="about-work about-work-main">
             <a href="#/you-in-topic" aria-label="Открыть страницу шоу «Ты в теме!»">
-              <img src="./assets/you-in-topic-hosts-20261215.webp" alt="Ведущие молодёжного шоу «Ты в теме!»" loading="lazy" />
+              <img src="./assets/you-in-topic-hosts-20261215.webp?v=2" alt="Ведущие молодёжного шоу «Ты в теме!»" loading="lazy" />
               <div><span>ШОУ · 10 ВЫПУСКОВ</span><h3>Ты в теме!</h3><p>Младшие задают вопросы, на которые взрослые не готовы отвечать. Без фильтров и заученных реплик.</p><b>Смотреть историю →</b></div>
             </a>
           </article>
