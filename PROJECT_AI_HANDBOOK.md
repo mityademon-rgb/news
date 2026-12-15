@@ -1252,3 +1252,6 @@ Run 40898428634 completed/success, commit 0a90b89f5e7aebba9225ec55dd7051be7c74ce
 
 ### KIDS neural lesson: gallery scope (2026-11-13)
 `nai-types` is the scene mode class; the inner four-card gallery uses `nai-type-cards`. Never share their grid selectors: it collapses the entire scene into four narrow columns.
+
+### Обложка «Ты в теме!» — 15.12.2026
+Текущая фотография ведущих: `assets/you-in-topic-hosts-20261215.webp`. Три ссылки в app.js (главная, отдельная страница, лаборатория) должны совпадать. Старый `you-in-topic-hosts.webp` сохранён как предыдущая версия. Портрет парня заменён по фото владельца; девушка сохранена.
