@@ -13,23 +13,30 @@ on:
       - 'site.js'
       - 'scripts/build-site.sh'
       - 'assets/**'
-      - '.deploy/boom-kadr-http.conf'
-      - '.deploy/boom-kadr-https.conf'
       - '.github/workflows/deploy-boom-kadr.yml'
   workflow_dispatch:
+    inputs:
+      publish_all:
+        description: 'Explicitly publish the entire tracked static site (no nginx or certificate changes)'
+        type: boolean
+        default: false
 
 concurrency:
   group: boom-kadr-production
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: boom-kadr-deploy
+          ref: ${{ github.sha }}
+          fetch-depth: 0
 
       - name: Verify site bundle
         run: |
@@ -39,7 +46,42 @@ jobs:
           node --check app.js
           node --check site.js
 
+      - name: Prepare changed static files only
+        id: package
+        env:
+          BEFORE: ${{ github.event.before }}
+          PUBLISH_ALL: ${{ inputs.publish_all }}
+        run: |
+          set -Eeuo pipefail
+          files=()
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            git cat-file -e "$BEFORE^{commit}"
+            source_list=(git diff --name-only --diff-filter=ACMRT -z "$BEFORE" "$GITHUB_SHA")
+          elif [[ "$PUBLISH_ALL" == true ]]; then
+            source_list=(git ls-files -z)
+          else
+            echo "Manual verification only; no upload."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              index.html|styles.css|lesson03-kids.css|site.js|app.js|lessons.js|lesson-plans.js|README.txt|assets/*)
+                [[ -f "$file" && ! -L "$file" ]]
+                files+=("$file")
+                ;;
+            esac
+          done < <("${source_list[@]}")
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf 'Publishing only: %s\n' "${files[@]}"
+          tar -czf /tmp/boom-kadr-static.tgz -- "${files[@]}"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
       - name: Configure SSH
+        if: steps.package.outputs.ready == 'true'
         env:
           BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
         run: |
@@ -48,121 +90,78 @@ jobs:
           chmod 600 ~/.ssh/boom_kadr
           ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
 
-      - name: Package and upload
+      - name: Install static files with backup (no nginx or TLS operations)
+        if: steps.package.outputs.ready == 'true'
         run: |
-          tar -czf /tmp/boom-kadr-site.tgz index.html styles.css lesson03-kids.css site.js app.js lessons.js lesson-plans.js assets README.txt
-          scp -i ~/.ssh/boom_kadr /tmp/boom-kadr-site.tgz root@217.149.24.242:/tmp/boom-kadr-site.tgz
-          scp -i ~/.ssh/boom_kadr .deploy/boom-kadr-http.conf root@217.149.24.242:/tmp/boom-kadr-http.conf
-          scp -i ~/.ssh/boom_kadr .deploy/boom-kadr-https.conf root@217.149.24.242:/tmp/boom-kadr-https.conf
-
-      - name: Install site and certificate
-        run: |
-          ssh -i ~/.ssh/boom_kadr -o BatchMode=yes root@217.149.24.242 'bash -s' <<'REMOTE'
           set -Eeuo pipefail
-          PRIMARY_HOST='timecode-lab.ru'
-          WWW_HOST='www.timecode-lab.ru'
-          LEGACY_HOST='boom-kadr.217-149-24-234.nip.io'
-          CONF='/etc/nginx/conf.d/boom-kadr.conf'
-          STAMP="$(date +%Y%m%d-%H%M%S)"
-          BACKUP="/var/backups/boom-kadr/$STAMP"
-          HAD_CONF=0
-
-          mkdir -p "$BACKUP"
-          if [ -f "$CONF" ]; then
-            cp -a "$CONF" "$BACKUP/boom-kadr.conf"
-            HAD_CONF=1
-          fi
-
+          archive="/tmp/boom-kadr-static-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tgz"
+          scp -i ~/.ssh/boom_kadr /tmp/boom-kadr-static.tgz "root@217.149.24.242:$archive"
+          ssh -i ~/.ssh/boom_kadr -o BatchMode=yes root@217.149.24.242 bash -s -- "$archive" <<'REMOTE'
+          set -Eeuo pipefail
+          ARCHIVE="$1"
+          ROOT=/var/www/boom-kadr
+          STAGE="$(mktemp -d /tmp/boom-kadr-stage.XXXXXXXX)"
+          BACKUP="$(mktemp -d /var/backups/boom-kadr/static-XXXXXXXX)"
+          declare -a changed=()
+          declare -a fresh=()
+          cleanup() {
+            rm -rf -- "$STAGE"
+            rm -f -- "$ARCHIVE"
+          }
           rollback() {
             status=$?
-            if [ "$HAD_CONF" -eq 1 ]; then
-              cp -a "$BACKUP/boom-kadr.conf" "$CONF"
-            else
-              rm -f "$CONF"
-            fi
-            nginx -t && systemctl reload nginx || true
+            trap - ERR
+            for file in "${changed[@]}"; do
+              if [[ -f "$BACKUP/$file" ]]; then
+                cp -a -- "$BACKUP/$file" "$ROOT/$file"
+              fi
+            done
+            for file in "${fresh[@]}"; do
+              rm -f -- "$ROOT/$file"
+            done
+            cleanup
             exit "$status"
           }
           trap rollback ERR
-
-          mkdir -p /var/www/boom-kadr
-          tar -xzf /tmp/boom-kadr-site.tgz -C /var/www/boom-kadr
-          chown -R www-data:www-data /var/www/boom-kadr
-          find /var/www/boom-kadr -type d -exec chmod 755 {} +
-          find /var/www/boom-kadr -type f -exec chmod 644 {} +
-
-          install -m 644 /tmp/boom-kadr-http.conf "$CONF"
-          nginx -t
-          systemctl reload nginx
-
-          HTTP_CODE="000"
-          for attempt in 1 2 3 4 5; do
-            HTTP_CODE="$(curl -sS -D /tmp/boom-kadr-http-headers.txt -o /tmp/boom-kadr-http-check.html -w '%{http_code}' http://127.0.0.1/ -H "Host: $PRIMARY_HOST" || true)"
-            if [ "$HTTP_CODE" = "200" ] && grep -q 'TIMECODE' /tmp/boom-kadr-http-check.html; then
-              break
+          test -d "$ROOT"
+          tar -xzf "$ARCHIVE" -C "$STAGE"
+          test -z "$(find "$STAGE" -type l -print -quit)"
+          # Publish index last so a new cache version never points to an old bundle.
+          while IFS= read -r -d '' file; do
+            file="${file#./}"
+            case "$file" in
+              index.html|styles.css|lesson03-kids.css|site.js|app.js|lessons.js|lesson-plans.js|README.txt|assets/*) ;;
+              *) echo "Unexpected path: $file"; false ;;
+            esac
+            dir="$(dirname "$file")"
+            mkdir -p -- "$ROOT/$dir" "$BACKUP/$dir"
+            if [[ -e "$ROOT/$file" ]]; then
+              test -f "$ROOT/$file"
+              cp -a -- "$ROOT/$file" "$BACKUP/$file"
+              changed+=("$file")
+            else
+              fresh+=("$file")
             fi
-            sleep 1
-          done
-          echo "HTTP pre-certificate check: $HTTP_CODE"
-          sed -n '1,12p' /tmp/boom-kadr-http-headers.txt
-          test "$HTTP_CODE" = "200"
-          grep -q 'TIMECODE' /tmp/boom-kadr-http-check.html
-
-          DNS_READY=0
-          for attempt in $(seq 1 60); do
-            PRIMARY_IP="$(getent ahostsv4 "$PRIMARY_HOST" | awk 'NR == 1 { print $1 }' || true)"
-            WWW_IP="$(getent ahostsv4 "$WWW_HOST" | awk 'NR == 1 { print $1 }' || true)"
-            echo "DNS check $attempt/60: $PRIMARY_HOST=${PRIMARY_IP:-pending}, $WWW_HOST=${WWW_IP:-pending}"
-            if [ "$PRIMARY_IP" = '217.149.24.234' ] && [ "$WWW_IP" = '217.149.24.234' ]; then
-              DNS_READY=1
-              break
-            fi
-            sleep 10
-          done
-          test "$DNS_READY" = "1"
-
-          certbot certonly --webroot -w /var/www/boom-kadr \
-            -d "$PRIMARY_HOST" -d "$WWW_HOST" \
-            --non-interactive --agree-tos --register-unsafely-without-email \
-            --keep-until-expiring
-
-          install -m 644 /tmp/boom-kadr-https.conf "$CONF"
-          nginx -t
-          systemctl reload nginx
-
-          HTTPS_CODE="000"
-          for attempt in 1 2 3 4 5; do
-            HTTPS_CODE="$(curl -k -sS --resolve "$PRIMARY_HOST:443:217.149.24.234" -o /tmp/boom-kadr-https-check.html -w '%{http_code}' "https://$PRIMARY_HOST/" || true)"
-            if [ "$HTTPS_CODE" = "200" ] && grep -q 'TIMECODE' /tmp/boom-kadr-https-check.html; then
-              break
-            fi
-            sleep 1
-          done
-          echo "HTTPS local check: $HTTPS_CODE"
-          test "$HTTPS_CODE" = "200"
-          grep -q 'TIMECODE' /tmp/boom-kadr-https-check.html
-
-          rm -f /tmp/boom-kadr-site.tgz /tmp/boom-kadr-http.conf /tmp/boom-kadr-https.conf
+            temp="$(mktemp "$ROOT/$dir/.timecode-deploy.XXXXXXXX")"
+            install -o www-data -g www-data -m 644 -- "$STAGE/$file" "$temp"
+            mv -f -- "$temp" "$ROOT/$file"
+            cmp -- "$STAGE/$file" "$ROOT/$file"
+          done < <(cd "$STAGE"; find . -type f ! -path './index.html' -print0; if [[ -f index.html ]]; then printf './index.html\0'; fi)
           trap - ERR
-          echo "TIMECODE deployed successfully"
+          echo "Static deploy complete. Backup: $BACKUP"
+          cleanup
           REMOTE
 
-      - name: Verify public site and existing sites
+      - name: Verify actual public TIMECODE content
         run: |
-          HOST='timecode-lab.ru'
-          for attempt in 1 2 3 4 5; do
-            code="$(curl -sS -L -o /tmp/boom-public.html -w '%{http_code}' --max-time 15 "https://$HOST/" || true)"
-            if [ "$code" = "200" ] && grep -q 'TIMECODE' /tmp/boom-public.html; then
-              break
-            fi
-            sleep 3
-          done
-          test "$code" = "200"
-          grep -q 'TIMECODE' /tmp/boom-public.html
-          test "$(curl -sS -L -o /tmp/boom-www.html -w '%{http_code}' --max-time 15 https://www.timecode-lab.ru/)" = "200"
-          grep -q 'TIMECODE' /tmp/boom-www.html
-          test "$(curl -sS -L -o /tmp/boom-legacy.html -w '%{http_code}' --max-time 15 https://boom-kadr.217-149-24-234.nip.io/)" = "200"
-          grep -q 'TIMECODE' /tmp/boom-legacy.html
-          test "$(curl -sS -L -o /dev/null -w '%{http_code}' --max-time 15 https://go.1tourtv.ru/)" = "200"
-          test "$(curl -sS -L -o /dev/null -w '%{http_code}' --max-time 15 https://sale.1tourtv.ru/)" = "200"
-          echo "Public checks passed"
+          set -Eeuo pipefail
+          curl -fsSL --retry 2 --max-time 20 https://timecode-lab.ru/ -o /tmp/timecode-public.html
+          grep -Fq '<title>TIMECODE — лаборатория креативных медиа</title>' /tmp/timecode-public.html
+          curl -fsSL --retry 2 --max-time 20 https://www.timecode-lab.ru/ -o /tmp/timecode-www.html
+          grep -Fq '<title>TIMECODE — лаборатория креативных медиа</title>' /tmp/timecode-www.html
+          curl -fsSL --retry 2 --max-time 20 "https://timecode-lab.ru/assets/newyear2027/qr.svg?v=$GITHUB_SHA" -o /tmp/timecode-qr.svg
+          cmp assets/newyear2027/qr.svg /tmp/timecode-qr.svg
+          curl -fsSL --retry 2 --max-time 20 https://timecode-lab.ru/assets/newyear2027/teleprompter.html -o /tmp/timecode-prompter.html
+          grep -Fq 'id="stage"' /tmp/timecode-prompter.html
+          curl -fsSL --max-time 15 https://timecode-lab.ru/tc/health
+          echo "Public checks passed. No nginx, certbot, DNS, bot or database changes."
