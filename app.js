@@ -1857,6 +1857,9 @@
 
   function sceneTemplate(scene) {
     let html = baseSceneTemplate(scene);
+    if (state.lesson?.id === "kids-newyear-2027" && scene.qrUrl) {
+      html = html.replace(/<\/div><\/article>$/, '<p style="margin-top:14px"><a class="nav-button" href="' + escapeHtml(scene.qrUrl) + '" target="_blank" rel="noopener noreferrer">Открыть телесуфлёр ↗</a></p></div></article>');
+    }
     if (scene.type === "sound-media") {
       return html.replace('</article>', `<div class="scene-visual">${soundMediaMarkup(scene)}</div></article>`);
     }
