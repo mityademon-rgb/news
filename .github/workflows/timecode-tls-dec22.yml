@@ -1,0 +1,62 @@
+name: TIMECODE certificate maintenance
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/timecode-tls-dec22.yml']
+permissions:
+  contents: read
+concurrency: boom-kadr-production
+jobs:
+  tls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          bash scripts/check-project-documentation.sh "${{ github.event.before }}" HEAD
+          git diff --check "${{ github.event.before }}" HEAD
+      - name: Check and renew timecode-lab.ru
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -d -m700 ~/.ssh
+          umask 077
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/boom_kadr
+          unset BOOM_SSH_KEY
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/boom_kadr -o BatchMode=yes root@217.149.24.242 bash -s <<'REMOTE'
+          set -euo pipefail
+          d=timecode-lab.ru
+          live=/etc/letsencrypt/live/$d
+          cfg=/etc/letsencrypt/renewal/$d.conf
+          nginx -t
+          openssl x509 -in "$live/fullchain.pem" -noout -dates -ext subjectAltName
+          grep -E '^(authenticator|webroot_path|www.timecode-lab.ru|timecode-lab.ru|server) =' "$cfg" || :
+          systemctl is-active certbot.timer || :
+          nginx -T 2>/dev/null | grep -E '(^# configuration file /etc/nginx/(conf.d|sites-enabled)|server_name .*timecode-lab|acme-challenge|root /var/www/boom-kadr|ssl_certificate .*timecode-lab)' || :
+          curl -sS -o /dev/null -w 'Local bot %{http_code}\n' http://127.0.0.1:8097/health || :
+          root=/var/www/boom-kadr
+          test -d "$root"
+          p=.well-known/acme-challenge
+          mkdir -p "$root/$p"
+          token=tc-$(openssl rand -hex 12)
+          trap 'rm -f "$root/$p/$token"' EXIT
+          echo "$token" > "$root/$p/$token"
+          chmod 644 "$root/$p/$token"
+          for host in "$d" "www.$d"; do
+            echo "Testing $host"
+            curl -sS --max-time 10 -o /dev/null -w '%{remote_ip} %{http_code} %{redirect_url}\n' "http://$host/$p/$token"
+            test "$(curl -fsS --max-time 10 "http://$host/$p/$token")" = "$token"
+          done
+          backup=$(mktemp -d /root/timecode-tls.XXXXXX)
+          cp -a "$cfg" "$live" "$backup/"
+          certbot renew --cert-name "$d" --webroot -w "$root" --non-interactive --no-random-sleep-on-renew
+          openssl x509 -in "$live/fullchain.pem" -noout -dates -checkend 86400
+          nginx -t && systemctl reload nginx
+          curl -fsS --retry 3 https://timecode-lab.ru/tc/health -o /dev/null
+          curl -fsS https://timecode-lab.ru/tc/ -o /dev/null
+          REMOTE
