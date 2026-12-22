@@ -47,16 +47,45 @@ jobs:
           trap 'rm -f "$root/$p/$token"' EXIT
           echo "$token" > "$root/$p/$token"
           chmod 644 "$root/$p/$token"
+          nginx -T 2>/dev/null | grep -E 'listen .*:80[ ;]|listen 80[ ;]|server_name .*timecode-lab' || :
+          extra=/etc/nginx/conf.d/zz-timecode-http01.conf
+          if nginx -T 2>/dev/null | grep -E 'listen +217\.149\.24\.234:80[ ;]' >/dev/null && ! test -e "$extra"; then
+            echo 'Matching explicit IPv4 listener for timecode only'
+            trap 'rm -f "$extra"; nginx -t && systemctl reload nginx' ERR
+            cat > "$extra" <<'CONF'
+          server {
+              listen 217.149.24.234:80;
+              server_name timecode-lab.ru www.timecode-lab.ru;
+              location ^~ /.well-known/acme-challenge/ {
+                  root /var/www/boom-kadr;
+                  try_files $uri =404;
+              }
+              location / { return 301 https://timecode-lab.ru$request_uri; }
+          }
+          CONF
+            chmod 644 "$extra"
+            nginx -t
+            systemctl reload nginx
+            sleep 2
+          fi
           for host in "$d" "www.$d"; do
             echo "Testing $host"
             curl -sS --max-time 10 -o /dev/null -w '%{remote_ip} %{http_code} %{redirect_url}\n' "http://$host/$p/$token"
             test "$(curl -fsS --max-time 10 "http://$host/$p/$token")" = "$token"
           done
+          trap - ERR
           backup=$(mktemp -d /root/timecode-tls.XXXXXX)
           cp -a "$cfg" "$live" "$backup/"
           certbot renew --cert-name "$d" --webroot -w "$root" --non-interactive --no-random-sleep-on-renew
           openssl x509 -in "$live/fullchain.pem" -noout -dates -checkend 86400
           nginx -t && systemctl reload nginx
+          sleep 2
+          hook=/etc/letsencrypt/renewal-hooks/deploy/95-timecode-reload
+          if ! test -e "$hook"; then
+            mkdir -p "$(dirname "$hook")"
+            printf '%s\n' '#!/bin/sh' 'if [ "$RENEWED_LINEAGE" = /etc/letsencrypt/live/timecode-lab.ru ]; then nginx -t && systemctl reload nginx; fi' > "$hook"
+            chmod 750 "$hook"
+          fi
           curl -fsS --retry 3 https://timecode-lab.ru/tc/health -o /dev/null
           curl -fsS https://timecode-lab.ru/tc/ -o /dev/null
           REMOTE

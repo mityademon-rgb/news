@@ -1,3 +1,7 @@
+## 2026-12-22 — Маршрут HTTP-01 для явного IPv4 listener TIMECODE
+
+Локальный health 200, HTTP-01 404 при активном таймере. При наличии отдельного listen 217.149.24.234:80 добавить zz-timecode-http01.conf только для двух имён. При неудаче проверки автоматический откат нового файла. Проверить TLS через Actions, после выпуска reload по deploy hook 95-timecode-reload.
+
 ## 2026-12-22 — Проверка HTTP-01 и продление сертификата TIMECODE
 
 Сертификат истёк 16 декабря. Отдельная операция через timecode-tls-dec22.yml проверяет оба имени и локальный health до Certbot. Статус проверять по Actions и публичному TLS. Откат через сохранённые ссылки live и renewal в /root/timecode-tls.* с nginx -t и reload.
