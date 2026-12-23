@@ -1,0 +1,62 @@
+name: TIMECODE winter 2027 — staging readiness only
+on:
+  push:
+    branches: [feature/timecode-holiday-2027]
+    paths: ['.github/workflows/timecode-winter-2027-readiness.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: timecode-winter-2027-readonly
+  cancel-in-progress: false
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Documentation and isolated tests
+        run: |
+          set -euo pipefail
+          bash scripts/check-project-documentation.sh HEAD~1 HEAD
+          cd scripts/timecode-holiday-2027
+          python3 -m unittest -v test_campaign
+          python3 -m py_compile *.py
+          python3 - <<'PY'
+          import zipfile,hashlib,json
+          m=json.load(open('art_manifest.json'))
+          with zipfile.ZipFile('winter_art.zip') as z:
+              assert set(m)==set(z.namelist())
+              for n,d in m.items():
+                  b=z.read(n);assert len(b)==d['bytes'];assert hashlib.sha256(b).hexdigest()==d['sha256']
+          print('Illustrations verified:',len(m))
+          PY
+      - name: Read-only production compatibility
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -d -m700 ~/.ssh
+          umask 077
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          unset BOOM_SSH_KEY
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts 2>/dev/null
+          {
+            sed '/^if __name__==/,$d' scripts/timecode-holiday-2027/patch_server.py
+            cat <<'PY'
+          import hashlib
+          root=Path('/opt/timecode-bot/timecode-bot')
+          src=(root/'server.py').read_text()
+          handbook=(root/'PROJECT_AI_HANDBOOK.md').read_bytes()
+          compile(patch(src),'<winter-readiness>','exec')
+          print('Live AST compatible. No files written. Runtime handbook SHA:',hashlib.sha256(handbook).hexdigest())
+          for n in ('notification_delivery.py','shared_media.py','max_transport.py','creative_digest.py','playful_checkins.py'):
+              assert (root/n).is_file()
+          print('Both transport and media adapter modules present.')
+          PY
+          } | ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 python3 -
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'systemctl is-active timecode-bot.service; curl -fsS --max-time 10 http://127.0.0.1:8097/health'
+          echo 'READ ONLY. No DB changes, restart, polling, webhook or messages.'

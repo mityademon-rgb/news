@@ -28,7 +28,7 @@ def patch(src):
  inserts=[(a.lineno-1,' '*a.col_offset+'if winter_mode.scheduler_gate(t): '+MARK+'\n'+' '*(a.col_offset+4)+'time.sleep(20)\n'+' '*(a.col_offset+4)+'continue\n')]
  for name in ('do_GET','do_POST'):
   n=method(name);inserts.append((n.lineno-1,' '*n.col_offset+'if winter_mode.http_'+name[3:].lower()+'(self): return '+MARK+'\n'))
- inserts.append((main[0].lineno-1,'import winter_mode '+MARK+'\nwinter_mode.install(globals())\n\n'))
+ inserts.append((main[0].lineno-1,'from winter2027 import winter_mode '+MARK+'\nwinter_mode.install(globals())\n\n'))
  lines=src.splitlines(keepends=True)
  for idx,text in sorted(inserts,reverse=True):lines.insert(idx,text)
  out=''.join(lines);ast.parse(out);return out

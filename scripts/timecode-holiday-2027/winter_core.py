@@ -3,7 +3,10 @@ from datetime import datetime,date,timedelta
 from zoneinfo import ZoneInfo
 from pathlib import Path
 import sqlite3,json,secrets,hashlib,hmac,base64,time
-from content import START,END
+try:
+ from .content import START,END
+except ImportError:
+ from content import START,END
 TZ=ZoneInfo('Europe/Moscow')
 PREDICTIONS=tuple(json.loads((Path(__file__).parent/'predictions.json').read_text()))
 SLOTS=(('morning','10:00','11:30'),('morning_digest','12:00','13:30'),('photo_hunt','14:00','16:00'),('story','17:00','18:30'),('evening','19:00','20:15'),('evening_digest','20:30','21:00'),('photo_digest','21:00','23:30'))
@@ -24,7 +27,7 @@ def init(c):
  c.executescript("""
  CREATE TABLE IF NOT EXISTS winter_2027_predictions(uid TEXT NOT NULL, day TEXT NOT NULL, idx INTEGER NOT NULL,PRIMARY KEY(uid,day), UNIQUE(day,idx),UNIQUE(uid,idx));
  CREATE TABLE IF NOT EXISTS winter_2027_checkins(uid INTEGER NOT NULL,day TEXT NOT NULL,period TEXT NOT NULL,mood TEXT NOT NULL,PRIMARY KEY(uid,day,period));
- CREATE TABLE IF NOT EXISTS winter_2027_media(id INTEGER PRIMARY KEY,platform TEXT NOT NULL,external_id TEXT NOT NULL,uid INTEGER NOT NULL,day TEXT NOT NULL,kind TEXT NOT NULL,media_ref TEXT NOT NULL,url TEXT NOT NULL DEFAULT '',caption TEXT NOT NULL DEFAULT '',consent INTEGER NOT NULL DEFAULT 0,observation TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'received',created INTEGER NOT NULL,UNIQUE(platform,external_id));
+ CREATE TABLE IF NOT EXISTS winter_2027_media(id INTEGER PRIMARY KEY,platform TEXT NOT NULL,external_id TEXT NOT NULL,uid INTEGER NOT NULL,day TEXT NOT NULL,kind TEXT NOT NULL,media_ref TEXT NOT NULL,url TEXT NOT NULL DEFAULT '',caption TEXT NOT NULL DEFAULT '',consent INTEGER NOT NULL DEFAULT 0,observation TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'received',created INTEGER NOT NULL,UNIQUE(platform,uid,external_id));
  CREATE TABLE IF NOT EXISTS winter_2027_jobs(day TEXT NOT NULL,slot TEXT NOT NULL,PRIMARY KEY(day,slot));
  CREATE TABLE IF NOT EXISTS winter_2027_outbox(day TEXT NOT NULL, key TEXT NOT NULL, chat TEXT NOT NULL,kind TEXT NOT NULL DEFAULT 'text',body TEXT NOT NULL DEFAULT '',keyboard TEXT NOT NULL DEFAULT 'null',asset TEXT NOT NULL DEFAULT '',media_id INTEGER,priority INTEGER NOT NULL DEFAULT 10,attempts INTEGER NOT NULL DEFAULT 0,next_at INTEGER NOT NULL DEFAULT 0,state TEXT NOT NULL DEFAULT 'pending',PRIMARY KEY(day,key,chat));
  """)

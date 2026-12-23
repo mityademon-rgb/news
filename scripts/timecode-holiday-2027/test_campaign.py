@@ -27,7 +27,7 @@ class Core(unittest.TestCase):
  def test_many_media_consent(self):
   for i in range(25):self.assertTrue(c.add_media(self.db,'telegram',i,1,'photo',f'a{i}','','',now()))
   self.assertFalse(c.add_media(self.db,'telegram',0,1,'photo','a0','','',now()));self.assertTrue(c.add_media(self.db,'max',0,-2,'video','v','','',now()))
-  self.assertEqual(self.db.execute('SELECT count(*) FROM winter_2027_media').fetchone()[0],26)
+  self.assertTrue(c.add_media(self.db,'telegram',0,2,'photo','b0','','',now()));self.assertEqual(self.db.execute('SELECT count(*) FROM winter_2027_media').fetchone()[0],27)
   self.assertEqual(c.consent(self.db,1,99,1),0);self.assertEqual(c.consent(self.db,1,1,1),1)
   self.assertEqual(c.album(self.db),[]);self.db.execute("UPDATE winter_2027_media SET status='selected' WHERE id=1");self.assertEqual(len(c.album(self.db)),1);c.consent(self.db,1,1,0);self.assertEqual(c.album(self.db),[])
  def test_queue_idempotence(self):

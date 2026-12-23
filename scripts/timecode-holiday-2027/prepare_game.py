@@ -19,6 +19,9 @@ async function winterApi(endpoint){const response=await fetch('/tc/api/winter202
 """
  if marker not in s:raise RuntimeError('approved game changed')
  s=s.replace(marker,marker+'\n'+auth)
+ # Recordings stay behind the scoped participant authorization; never a public download.
+ s=s.replace("const tracks={ambient:new Audio('assets/ambient.mp3'),walk:new Audio('assets/walk.mp3'),reveal:new Audio('assets/reveal.mp3')};", "async function protectedTrack(name){const r=await fetch('assets/'+name+'.mp3',{headers:{Authorization:'Winter '+auth},cache:'no-store'});if(!r.ok)throw Error('Музыка недоступна');return new Audio(URL.createObjectURL(await r.blob()))} const [ambientTrack,walkTrack,revealTrack]=await Promise.all(['ambient','walk','reveal'].map(protectedTrack));const tracks={ambient:ambientTrack,walk:walkTrack,reveal:revealTrack};")
+
  s=s.replace("let player=localStorage.getItem('tc:forest3d:active')||'',date=moscowDay()","let player='',date=moscowDay()")
  s=s.replace("function choose(){ $('name').value=player;$('welcome').hidden=false}","function choose(){ $('name').value=player;$('welcome').hidden=false}")
  # Hide editable name and keep authenticated name.

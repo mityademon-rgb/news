@@ -1,8 +1,11 @@
 """Install last, after all ordinary TIMECODE hooks. Runs only during Moscow winter break."""
 import datetime as dt,hashlib,hmac,html,json,mimetypes,os,re,threading,time
 from pathlib import Path
-import winter_core as core
-import content
+try:
+ from . import winter_core as core,content
+except ImportError:
+ import winter_core as core
+ import content
 import shared_media
 ROOT=Path(__file__).parent
 ART=ROOT/'winter_2027_art'
@@ -112,6 +115,9 @@ def _photo_digest(day):
    c.execute("UPDATE winter_2027_media SET status='selected' WHERE id=?",(r['id'],))
    cap=_name(r)+" · "+(d['story'] or d['observation'])
    for target in targets:core.queue(c,day,'photo_digest:frame:'+str(r['id']),target,cap,kind='photo',media_id=r['id'],priority=20+n)
+   if not r['consent']:
+    kb=[[{'text':'В альбом','callback_data':f'w27:consent:{r["id"]}:1'},{'text':'Только в боте','callback_data':f'w27:consent:{r["id"]}:0'}]]
+    core.queue(c,day,'album-consent:'+str(r['id']),r['uid'],'Этот твой кадр попал в находки дня! Можно включить его в открытый альбом «Наша зима» после проверки преподавателем?',kb,priority=40+n)
   c.execute("INSERT OR IGNORE INTO winter_2027_jobs VALUES (?,?)",(day,'photo_digest'))
 def _job(slot,now):
  day=core.day_of(now).isoformat()
@@ -121,7 +127,7 @@ def _job(slot,now):
  if slot in ('morning_digest','evening_digest'):
   period='am' if slot=='morning_digest' else 'pm'
   with S['conn']() as c:rows=[dict(r) for r in c.execute("SELECT x.*,u.name FROM winter_2027_checkins x JOIN users u ON u.id=x.uid WHERE day=? AND period=? ORDER BY uid",(day,period))]
-  body=('☀️ <b>ИСТОРИИ ЭТОГО УТРА</b>' if period=='am' else '🌙 <b>ВЕЧЕРНИЙ ТАБЛОИД</b>')+'\n\n'+_esc(_story(rows,period))
+  body=('☀️ <b>ИСТОРИИ ЭТОГО УТРА</b>' if period=='am' else '🌙 <b>ВЕЧЕРНИЙ ТАБЛОИД</b>')+'\n\n'+_esc(_story(rows,period))+'\n\n📸 Фотоохота продолжается все каникулы! Увидел чудо — щёлкни и сразу присылай. Хоть целую серию.'
  else:body=content.caption(day,slot)
  with S['conn']() as c:
   targets=_users(c) if slot in ('morning','evening','photo_hunt') else _audience(c)
@@ -163,6 +169,9 @@ def _retry(now):
  with S['conn']() as c:rows=[dict(r) for r in c.execute("SELECT * FROM winter_2027_outbox WHERE day=? AND state='pending' AND next_at<=? ORDER BY priority,key,chat LIMIT 60",(day,epoch))]
  for r in rows:
   chat=json.loads(r['chat'])
+  with S['conn']() as c:
+   claimed=c.execute("UPDATE winter_2027_outbox SET state='sending' WHERE day=? AND key=? AND chat=? AND state='pending'",(day,r['key'],r['chat'])).rowcount
+  if not claimed:continue
   try:
    if r['kind']=='text':result=S['send'](chat,r['body'],json.loads(r['keyboard']))
    elif r['kind']=='art':result=_art_send(chat,r['asset'])
@@ -196,7 +205,7 @@ def expire(now):
  if core.day_of(now)<=core.END:return
  with S['conn']() as c:
   core.cleanup(c)
-  c.execute("UPDATE winter_2027_outbox SET state='expired' WHERE state='pending'")
+  c.execute("UPDATE winter_2027_outbox SET state='expired' WHERE state IN ('pending','sending')")
 def _accept(msg,uid,now):
  photos=msg.get('photo') or [];video=msg.get('video') or {}
  if photos:kind='photo';ref=photos[-1].get('file_id','');url=str((msg.get('max_photo') or {}).get('url') or '')
@@ -209,12 +218,10 @@ def _accept(msg,uid,now):
  mid=str(msg.get('message_id') or msg.get('external_id') or hashlib.sha256(ref.encode()).hexdigest()[:32])
  with S['conn']() as c:
   added=core.add_media(c,platform,mid,uid,kind,ref,url,str(msg.get('caption') or ''),now)
-  r=c.execute('SELECT id FROM winter_2027_media WHERE platform=? AND external_id=?',(platform,mid)).fetchone()
  if added:
   if kind=='photo':shared_media.remember(S,ref,url)
-  text='🎄 Поймал! Кадры и короткие ролики можно присылать ещё, хоть целую серию. '+('Если согласен показать этот снимок в открытом альбоме «Наша зима» после проверки преподавателем, отметь это ниже.' if kind=='photo' else 'Видео учтено в общей фотоохоте.')
-  kb=[[{'text':'Можно в альбом','callback_data':f'w27:consent:{r["id"]}:1'},{'text':'Только в боте','callback_data':f'w27:consent:{r["id"]}:0'}]] if kind=='photo' else None
-  S['send'](uid,text,kb)
+  text='🎄 Поймал! '+('Фото уже в нашей зимней коллекции.' if kind=='photo' else 'Видеонаходка уже в нашей зимней коллекции.')+' Присылай ещё, как только увидишь что-то праздничное!'
+  S['send'](uid,text)
  return True
 def _album_admin(uid):
  with S['conn']() as c:rows=core.album(c)
@@ -311,9 +318,13 @@ def http_get(handler):
  if not re.fullmatch(r'[A-Za-z0-9_./-]+',rel) or '..' in Path(rel).parts or rel.startswith('/'):handler.out({'error':'Not found'},404);return True
  f=(base/rel).resolve()
  if base.resolve() not in f.parents or not f.is_file():handler.out({'error':'Not found'},404);return True
- ext=f.suffix.lower();mime={'.js':'application/javascript','.html':'text/html; charset=utf-8','.gltf':'model/gltf+json','.glb':'model/gltf-binary','.bin':'application/octet-stream','.jpg':'image/jpeg','.webp':'image/webp','.mp3':'audio/mpeg','.txt':'text/plain'}.get(ext)
+ ext=f.suffix.lower()
+ if ext=='.mp3':
+  now=S['now']();token=handler.headers.get('Authorization','').removeprefix('Winter ');uid=core.token_uid(token,S['SECRET'],now)
+  if uid is None or not S['allowed'](uid):handler.out({'error':'Открой игру из личного чата с ботом ТАЙМКОД.'},401);return True
+ mime={'.js':'application/javascript','.html':'text/html; charset=utf-8','.gltf':'model/gltf+json','.glb':'model/gltf-binary','.bin':'application/octet-stream','.jpg':'image/jpeg','.webp':'image/webp','.mp3':'audio/mpeg','.txt':'text/plain'}.get(ext)
  if not mime:handler.out({'error':'Not found'},404);return True
- raw=f.read_bytes();handler.send_response(200);handler.send_header('Content-Type',mime);handler.send_header('Content-Length',str(len(raw)));handler.send_header('Cache-Control','no-store' if ext=='.html' else 'public, max-age=3600');handler.send_header('X-Content-Type-Options','nosniff');handler.end_headers();handler.wfile.write(raw);return True
+ raw=f.read_bytes();handler.send_response(200);handler.send_header('Content-Type',mime);handler.send_header('Content-Length',str(len(raw)));handler.send_header('Cache-Control','no-store' if ext in ('.html','.mp3') else 'public, max-age=3600');handler.send_header('X-Content-Type-Options','nosniff');handler.end_headers();handler.wfile.write(raw);return True
 def http_post(handler):
  from urllib.parse import urlsplit
  path=urlsplit(handler.path).path
