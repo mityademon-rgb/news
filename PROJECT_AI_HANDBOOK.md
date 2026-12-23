@@ -1265,3 +1265,7 @@ Run 40898428634 completed/success, commit 0a90b89f5e7aebba9225ec55dd7051be7c74ce
 Текущая фотография ведущих: `assets/you-in-topic-hosts-20261215.webp`. Три ссылки в app.js (главная, отдельная страница, лаборатория) должны совпадать. Старый `you-in-topic-hosts.webp` сохранён как предыдущая версия. Портрет парня заменён по фото владельца; девушка сохранена.
 
 Обложка хостов использует query `?v=2`; index cache `20261215-topic-hosts-02`. После неудачного selective deploy необходимо повторно включать изменённые app.js/index.html в следующий commit, даже если исходный не дошёл до сервера.
+
+
+### TIMECODE winter 2027, staging — 23.12.2026
+Branch feature/timecode-holiday-2027. New isolated tables and scheduled mode, 28.12.2026–10.01.2027 Moscow; 11.01 old scheduler resumes. Date gate patched at runtime AST anchor, disabled by default via TIMECODE_WINTER_2027. Separate outbox and unique daily predictions, 380 entries; scoped token, year collection expires after holidays. Multiple photographs/videos accepted; actual vision only; public album requires consent plus manual selection. No production changes: current live source and media bridge audit, complete authorized game assets, music rights and local transport tests required before installing. Preview owner-private. See scripts/timecode-holiday-2027/README.md.

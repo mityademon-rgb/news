@@ -1,0 +1,90 @@
+{
+  "predictions.js": {
+    "bytes": 51380,
+    "sha256": "65f569f93809ba3bc6971475589dd2f6d034c9fe0b1fa68e22062cafc5b4c275"
+  },
+  "index.html": {
+    "bytes": 5960,
+    "sha256": "1f9a6ea00dfeebfbe344c55a5bee90542f0bb57fd851e5722b8ed653ef7a4f96"
+  },
+  "game.js": {
+    "bytes": 33216,
+    "sha256": "c309fbfc887f2d1400334d356e144f194f8048a4afc35a25dc4248aed97f24a8"
+  },
+  "fortune.js": {
+    "bytes": 1545,
+    "sha256": "311c07bcfcb2908e25cc24b5bb85240941c0ebbaea48612d3bcb5a16615881b2"
+  },
+  "assets/snow_rough.jpg": {
+    "bytes": 146089,
+    "sha256": "b6dea8039ac2a5beaed6fd41834fb55540cc76b492edd1d48ba2da2f30f1cb75"
+  },
+  "assets/snow_nor_gl.jpg": {
+    "bytes": 1081858,
+    "sha256": "9495ec680616b8340e2cbecbd151bff84c690cfad4209e90cc98d2d0ba81f810"
+  },
+  "assets/snow_diff.jpg": {
+    "bytes": 325497,
+    "sha256": "523a4e69c90b96d787dd69b897f29a2b3761a017024405c60aa630d1e8e9009a"
+  },
+  "vendor/LICENSE": {
+    "bytes": 1081,
+    "sha256": "4c40a1ef62450b857c3b2aaf294936304cd552d965fbcd9d32d4c5bcf4ba4454"
+  },
+  "vendor/three.module.min.js": {
+    "bytes": 687458,
+    "sha256": "f7cee3c7533449a1505cc12cb5128b89e3d4fd3d7ea62b05f9f5464a217472ee"
+  },
+  "assets/pine/hero.gltf": {
+    "bytes": 3884,
+    "sha256": "912957ab30910aa5fab56640af4c4f21683d6f898aebf03ff576d4c0050a81f1"
+  },
+  "assets/pine/lod.bin": {
+    "bytes": 3600668,
+    "sha256": "adc9d301be03c523f267f8cfae13c633c5d4756b82a4d0657249d9a2950c8122"
+  },
+  "assets/pine/hero.bin": {
+    "bytes": 6362672,
+    "sha256": "395d6901e8294208cb3baac04b89e68b8bfedfaba4df1fdafc45743016358416"
+  },
+  "assets/pine/lod.gltf": {
+    "bytes": 7501,
+    "sha256": "4228660e9d528a044db335f5ebad436a17996da98575ada2ac8602b60a6bfb8f"
+  },
+  "assets/pine/textures/pine_sapling_small_bark_arm_1k.jpg": {
+    "bytes": 801278,
+    "sha256": "336a4680cd571b6076b67afee2310b290b8900d9d126eb39ec1ae92e95be2ea9"
+  },
+  "assets/pine/textures/pine_sapling_small_twig_arm_1k.jpg": {
+    "bytes": 394056,
+    "sha256": "2eb0aa44124b5a4ae9401e00b23b3c916f4c3f421616ce1bb932f248fc061288"
+  },
+  "assets/pine/textures/pine_sapling_small_bark_diff_1k.jpg": {
+    "bytes": 725265,
+    "sha256": "5c76836b01c3536fa0e24207b67bf4f3315b53ebe2b4ecc6f08dfcf3f8d74929"
+  },
+  "assets/pine/textures/pine_sapling_small_twig_nor_gl_1k.jpg": {
+    "bytes": 692711,
+    "sha256": "76af87821d7ff00e25768d5d97a449394fe64a21ae55d099da7f5ed46d9098c8"
+  },
+  "assets/pine/textures/pine_sapling_small_twig_diff_1k.jpg": {
+    "bytes": 477942,
+    "sha256": "54af7d6fb664b5a38bcb118b557bc50e01e86ec54d6f1a573c3e32c649a53362"
+  },
+  "assets/pine/textures/pine_sapling_small_bark_nor_gl_1k.jpg": {
+    "bytes": 1016849,
+    "sha256": "05c46455531781b6cf18cae0648cf627f60ee942adaa8bcbfd1592fc2506a9e0"
+  },
+  "assets/pine/textures/pine_sapling_small_twig_diff_1k_lod.webp": {
+    "bytes": 94874,
+    "sha256": "e7238f57ec907fedbb39cd2e1d142ae531b03b2ec218c0ca20acb266efca6580"
+  },
+  "vendor/utils/BufferGeometryUtils.js": {
+    "bytes": 31768,
+    "sha256": "c25b7930e570e9ec56173cd3b866ec8d2e10016630db3937efb439daf1cedbf6"
+  },
+  "vendor/loaders/GLTFLoader.js": {
+    "bytes": 110029,
+    "sha256": "6f1719dcc6a179d30273dfb0de07a8c898a7981f7b08e600b446387f5967371f"
+  }
+}

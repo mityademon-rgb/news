@@ -1148,3 +1148,9 @@ Run 40898428634 completed/success, commit 0a90b89f5e7aebba9225ec55dd7051be7c74ce
 
 ### 29.10 — Операторская инструкция 1.0.2
 Сохранено и прочитано повторно приватное приложение оператора: release pluginrel_6ae36213c7148191969180cc32b14e82, прежний plugin_id/audience и все 8 компонентов. В инструкции явно разделены 14/15-дневные циклы, добровольные проверки и signal_only без полноценного разбора дикции. Нормализованы окончания файлов навыка, runtime не меняется.
+
+
+### 23.12.2026 — winter2027 special mode (staging)
+Approved 3D tree retained; 14-day calendar, morning/evening checkins and authored digests, continuous photo hunt, daily illustrated fact at 17:00, evening best photos. Opening day copy corrected («стартует», not «продолжается»). 36 original generated illustrations, 380 verified unique messages, 10 offline adapter/core tests PASS against canonical source; 14 dates, no duplicate daily result, multi-media, exact boundaries and scoped bearer. Live source audit and full game/audio asset delivery pending; no send, restart or production change. New preview is owner-only.
+
+Correction: two different playful holiday photo-hunt invitations per day, with Ded Moroz/Snegurochka stories; preview album and 380-entry bank now open for owner inspection.
