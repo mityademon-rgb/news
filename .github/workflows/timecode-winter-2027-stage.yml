@@ -1,0 +1,101 @@
+name: TIMECODE winter 2027 — secure staged package and calendar switch
+on:
+  push:
+    branches: [feature/timecode-holiday-2027]
+    paths: ['.github/workflows/timecode-winter-2027-stage.yml']
+permissions:
+  contents: read
+concurrency:
+  group: timecode-winter-2027-private-stage
+  cancel-in-progress: false
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify entire encrypted transfer
+        run: |
+          set -euo pipefail
+          bash scripts/check-project-documentation.sh HEAD~1 HEAD
+          cat scripts/timecode-holiday-2027/.encrypted/part-{00,01,02,03,04,05} > /tmp/winter2027.cms
+          echo "5eb6b7c808b10bbd24f2a5d39a983a08d29d75e196355bda1067e362c1cb4d1f  /tmp/winter2027.cms" | sha256sum -c
+      - name: Stage private package and create one-shot calendar switch
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -d -m700 ~/.ssh
+          umask 077
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          unset BOOM_SSH_KEY
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts 2>/dev/null
+          scp -i ~/.ssh/timecode -o BatchMode=yes /tmp/winter2027.cms root@217.149.24.242:/root/timecode-winter2027-transfer/package.cms
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 bash -s <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          d=/root/timecode-winter2027-transfer
+          test -s "$d/recipient.key"
+          test ! -e "$d/package"
+          openssl cms -decrypt -binary -inform DER -in "$d/package.cms" -recip "$d/recipient.pem" -inkey "$d/recipient.key" -out "$d/package.zip"
+          echo "d9f116d118e0421233652f86028e49d052a62ed4da0be5fbb4788e5fb5f46ccd  $d/package.zip" | sha256sum -c
+          mkdir -m700 "$d/package"
+          python3 - "$d" <<'PY'
+          import sys,zipfile,stat
+          from pathlib import Path
+          p=Path(sys.argv[1]);out=p/'package'
+          with zipfile.ZipFile(p/'package.zip') as z:
+              assert sum(x.file_size for x in z.infolist())<50_000_000
+              for x in z.infolist():
+                  target=(out/x.filename).resolve()
+                  if out.resolve() not in target.parents or stat.S_ISLNK(x.external_attr>>16):
+                      raise ValueError('Unsafe archive entry')
+              z.extractall(out)
+          PY
+          cd "$d/package"
+          python3 -m unittest -q test_campaign
+          python3 deploy_winter.py --check
+          # Never install over an existing unit, root package or flag.
+          test ! -e /opt/timecode-bot/timecode-bot/winter2027
+          test ! -e /etc/systemd/system/timecode-bot.service.d/70-winter-2027.conf
+          test ! -e /etc/systemd/system/timecode-winter2027-install.timer
+          test ! -e /etc/systemd/system/timecode-winter2027-install.service
+          systemd-analyze calendar '2026-12-27 23:50:00 Europe/Moscow'
+          cat > /etc/systemd/system/timecode-winter2027-install.service <<'UNIT'
+          [Unit]
+          Description=Install the approved TIMECODE winter 2027 date-gated mode
+          After=network.target
+          [Service]
+          Type=oneshot
+          UMask=0077
+          WorkingDirectory=/root/timecode-winter2027-transfer/package
+          ExecCondition=/usr/bin/python3 -c "from datetime import datetime; from zoneinfo import ZoneInfo; import sys; sys.exit(0 if '2026-12-27' <= datetime.now(ZoneInfo('Europe/Moscow')).date().isoformat() <= '2027-01-10' else 1)"
+          ExecStart=/usr/bin/python3 /root/timecode-winter2027-transfer/package/deploy_winter.py --apply
+          TimeoutStartSec=180
+          UNIT
+          cat > /etc/systemd/system/timecode-winter2027-install.timer <<'UNIT'
+          [Unit]
+          Description=TIMECODE holiday mode handover at the end of 27 December
+          [Timer]
+          OnCalendar=2026-12-27 23:50:00 Europe/Moscow
+          Persistent=true
+          AccuracySec=1s
+          Unit=timecode-winter2027-install.service
+          [Install]
+          WantedBy=timers.target
+          UNIT
+          chmod 644 /etc/systemd/system/timecode-winter2027-install.{service,timer}
+          systemd-analyze verify /etc/systemd/system/timecode-winter2027-install.{service,timer}
+          systemctl daemon-reload
+          systemctl enable --now timecode-winter2027-install.timer
+          systemctl is-active timecode-winter2027-install.timer
+          systemctl list-timers timecode-winter2027-install.timer --all --no-pager
+          # Do not keep any ciphertext receiving key after transfer succeeded.
+          rm -f "$d/recipient.key" "$d/recipient.pem" "$d/package.cms" "$d/package.zip"
+          systemctl is-active timecode-bot.service
+          curl -fsS --max-time 10 http://127.0.0.1:8097/health
+          echo 'STAGED ONLY: the existing bot process was not restarted. Date-gated mode installs at 23:50 on 27 Dec, begins 28 Dec, ends after 10 Jan.'
+          REMOTE
