@@ -1156,3 +1156,5 @@ Approved 3D tree retained; 14-day calendar, morning/evening checkins and authore
 Correction: two different playful holiday photo-hunt invitations per day, with Ded Moroz/Snegurochka stories; preview album and 380-entry bank now open for owner inspection.
 
 Final owner feedback: all art approved; launch day starts the hunt; unique morning reminder of the fortune tree and playful all-day photo hunt (unlimited photos/short videos); afternoon prompt and evening invitation. Public album consent only after candidate selection, never an interruption on every upload. Read-only readiness CI checks current AST and transport files, never deploys.
+
+Private staging transfer: expiring RSA recipient for encrypted owner-supplied media. Only public certificate appears in CI log; no runtime change. Private key stays in root-only folder, must be removed after successful stage. No public recording bytes and no children messages.

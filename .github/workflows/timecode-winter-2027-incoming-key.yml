@@ -1,0 +1,44 @@
+name: TIMECODE winter 2027 — private package receiving key
+on:
+  push:
+    branches: [feature/timecode-holiday-2027]
+    paths: ['.github/workflows/timecode-winter-2027-incoming-key.yml']
+permissions:
+  contents: read
+concurrency:
+  group: timecode-winter-2027-private-stage
+  cancel-in-progress: false
+jobs:
+  prepare-key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: bash scripts/check-project-documentation.sh HEAD~1 HEAD
+      - name: Prepare temporary encryption recipient, no bot restart or changes
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -d -m700 ~/.ssh
+          umask 077
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          unset BOOM_SSH_KEY
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 bash -s <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          d=/root/timecode-winter2027-transfer
+          install -d -m700 "$d"
+          if ! test -s "$d/recipient.pem" || ! test -s "$d/recipient.key"; then
+            test ! -e "$d/recipient.key" && test ! -e "$d/recipient.pem"
+            openssl req -x509 -newkey rsa:3072 -nodes -days 10 -subj /CN=TIMECODE-winter2027-staging -keyout "$d/recipient.key" -out "$d/recipient.pem" 2>/dev/null
+          fi
+          chmod 600 "$d/recipient.key" "$d/recipient.pem"
+          echo "PUBLIC RECIPIENT CERTIFICATE ONLY:"
+          cat "$d/recipient.pem"
+          echo "No runtime change, only an expiring encrypted-package receiving identity."
+          REMOTE
