@@ -1,4 +1,5 @@
-name: TIMECODE winter 2027 editorial refresh (staged only)
+name: TIMECODE winter 2027 final scene polish (staged only)
+# Owner feedback: three fast owl visits, decorated cottage, snow-covered wordmark, dark sky and entrance path.
 on:
   push:
     branches: [feature/timecode-holiday-2027]

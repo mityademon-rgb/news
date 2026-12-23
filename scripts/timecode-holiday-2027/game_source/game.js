@@ -13,8 +13,11 @@ try{renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performan
 document.body.prepend(renderer.domElement);
 renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.97;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,innerWidth/innerHeight,.08,100);
-scene.fog=new T.FogExp2(0x4b617c,.045);
-const sky=new T.Mesh(new T.SphereGeometry(78,48,32),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new T.Color('#10233f')},bottom:{value:new T.Color('#8494a5')}},vertexShader:'varying vec3 p; void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 p; uniform vec3 top,bottom; void main(){float h=pow(max(normalize(p).y,0.),.65);gl_FragColor=vec4(mix(bottom,top,h),1.);\n#include <colorspace_fragment>\n}'}));scene.add(sky);
+scene.fog=new T.FogExp2(0x344961,.045);
+const sky=new T.Mesh(new T.SphereGeometry(78,48,32),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new T.Color('#030b1a')},bottom:{value:new T.Color('#21334c')}},vertexShader:'varying vec3 p; void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 p; uniform vec3 top,bottom; void main(){float h=pow(max(normalize(p).y,0.),.65);gl_FragColor=vec4(mix(bottom,top,h),1.);\n#include <colorspace_fragment>\n}'}));scene.add(sky);
+// Fixed, sparse stars in deep sky, separate from the snow and magic particles.
+const skyStarsCanvas=document.createElement('canvas');skyStarsCanvas.width=32;skyStarsCanvas.height=32;const skc=skyStarsCanvas.getContext('2d'),skg=skc.createRadialGradient(16,16,0,16,16,16);skg.addColorStop(0,'#fff');skg.addColorStop(.18,'#dbe9ffbb');skg.addColorStop(.55,'#c9ddff33');skg.addColorStop(1,'#c9ddff00');skc.fillStyle=skg;skc.fillRect(0,0,32,32);const skyStarsTex=new T.CanvasTexture(skyStarsCanvas);const skyStarCoords=[];for(let i=0;i<104;i++){const az=i*2.39996323,y=.16+.79*((i*41%103)/103),r=Math.sqrt(1-y*y);skyStarCoords.push(68*r*Math.cos(az),68*y,68*r*Math.sin(az))}const skyStarGeom=new T.BufferGeometry();skyStarGeom.setAttribute('position',new T.Float32BufferAttribute(skyStarCoords,3));scene.add(new T.Points(skyStarGeom,new T.PointsMaterial({color:0xe9efff,map:skyStarsTex,size:.21,transparent:true,opacity:.83,depthWrite:false,fog:false,blending:T.AdditiveBlending})));
+
 const hemi=new T.HemisphereLight(0x97baff,0x1d2f29,1.45);scene.add(hemi);
 const moon=new T.DirectionalLight(0xc2dcff,1.7);moon.position.set(-7,12,8);moon.castShadow=true;moon.shadow.mapSize.set(2048,2048);Object.assign(moon.shadow.camera,{left:-11,right:11,top:11,bottom:-11,near:.5,far:35});moon.shadow.normalBias=.035;moon.shadow.bias=-.00015;scene.add(moon);
 function texture(path,repeat=1,srgb=false){const t=new T.TextureLoader().load(path);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(repeat,repeat);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
@@ -136,6 +139,85 @@ const cabin=new T.Group();cabin.position.set(7.5,terrain(7.5,-11.3),-11.3);cabin
  box(.66,.09,.62,roofSnow,cabin,1.93,.77,2.05);
 }
 const cabinLight=new T.PointLight(0xffb05c,23,7,2);cabinLight.position.set(0,1.5,2.2);cabin.add(cabinLight);localLights.push(cabinLight);
+// FESTIVE COTTAGE LIGHTS: warm-white roofline, casements, door wreath and snowy evergreen shrubs.
+{
+ const decor=new T.Group();decor.name='Festive cottage decorations';cabin.add(decor);
+ const bulbs=[],wire=[];
+ const noise=(a,b)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s)};
+ function strand(coords,spacing=.117){
+  for(let i=1;i<coords.length;i++){
+   const a=V(...coords[i-1]),b=V(...coords[i]);wire.push(...a.toArray(),...b.toArray());const n=Math.max(1,Math.round(a.distanceTo(b)/spacing));
+   for(let j=0;j<n;j++){let p=a.clone().lerp(b,j/n);bulbs.push(p)}
+  }
+  bulbs.push(V(...coords.at(-1)));
+ }
+ // Follow every static snow-covered eave. Smaller strand on the entrance's little gable.
+ for(let s of [-1,1]){
+  const z=s*2.205;
+  strand([[-2.65,2.52,z],[0,4.07,z],[2.65,2.52,z]],.114);
+  strand([[s*2.686,2.53,-2.16],[s*2.686,2.53,2.16]],.118);
+ }
+ strand([[-.98,2.28,2.745],[0,2.77,2.745],[.98,2.28,2.745]],.098);
+ for(let s of [-1,1])strand([[s*.75,.35,2.60],[s*.75,2.11,2.60]],.126);
+ // The glass stays clear: only the outer frame gets individual micro-lights.
+ function rim(x,y,z,angle,w,h){const sin=Math.sin(angle),cos=Math.cos(angle),xx=w/2+.102,yy=h/2+.12;
+  const p=(u,v)=>[x+cos*u+sin*.22,y+v,z-sin*u+cos*.22];
+  strand([p(-xx,-yy),p(-xx,yy),p(xx,yy),p(xx,-yy),p(-xx,-yy)],.105);
+ }
+ rim(-1.32,1.42,1.73,0,.79,1.0);rim(1.37,1.42,1.73,0,.79,1.0);
+ for(let s of [-1,1]){
+  rim(s*2.31,1.43,-.65,s*Math.PI/2,.83,.98);rim(s*2.31,1.43,.68,s*Math.PI/2,.78,.98);rim(s*1.22,1.40,-1.73,Math.PI,.75,.93);
+  rim(0,3.03,s*1.79,s===1?0:Math.PI,.54,.56);
+ }
+ // Subtle entry light chain, along the frame, never across the door/wreath itself.
+ strand([[-.52,.23,1.97],[-.52,1.98,1.97],[.52,1.98,1.97],[.52,.23,1.97]],.11);
+ const greens=[mat(0x1b3828,.97),mat(0x2d5034,.93),mat(0x3e5b3e,.96)];
+ const berry=mat(0x9b2829,.55,0,{emissive:0x5c1211,emissiveIntensity:.07});
+ const snowFest=mat(0xe4e9e9,.98);
+ const wreath=new T.Group();wreath.position.set(0,1.42,2.025);decor.add(wreath);
+ const base=mesh(new T.TorusGeometry(.23,.044,8,36),greens[0],wreath);
+ // Dozens of small needle clusters make an irregular hand-tied wreath instead of a smooth green donut.
+ const leaf=new T.SphereGeometry(1,7,5),twigs=new T.InstancedMesh(leaf,greens[1],54),berries=new T.InstancedMesh(leaf,berry,16),temp=new T.Object3D();
+ wreath.add(twigs,berries);
+ for(let i=0;i<54;i++){const a=i*tau/54,r=.23+(noise(i,5)-.5)*.032;temp.position.set(Math.cos(a)*r,Math.sin(a)*r,.019+(noise(i,7)-.5)*.025);temp.rotation.set(0,0,a+.3);temp.scale.set(.073,.033,.036);temp.updateMatrix();twigs.setMatrixAt(i,temp.matrix);twigs.setColorAt(i,new T.Color().setRGB(.83+.16*noise(i,9),.80+.20*noise(i,2),.76+.18*noise(i,3)))}
+ for(let i=0;i<16;i++){const a=i*tau/16+.04,r=.23+(noise(i,12)-.5)*.03;temp.position.set(Math.cos(a)*r,Math.sin(a)*r,.058);temp.rotation.set(0,0,a);temp.scale.set(.018,.020,.020);temp.updateMatrix();berries.setMatrixAt(i,temp.matrix)}
+ const ribbon=mat(0xb72d2c,.52,0,{emissive:0x50100f,emissiveIntensity:.11});
+ for(let s of [-1,1]){const loop=mesh(leaf,ribbon,wreath,s*.078,-.233,.074);loop.scale.set(.102,.050,.037);loop.rotation.z=s*.37;const tail=box(.049,.129,.027,ribbon,wreath,s*.032,-.316,.064);tail.rotation.z=s*.19}
+ const knot=mesh(leaf,ribbon,wreath,0,-.238,.09);knot.scale.set(.039,.041,.032);
+ // Tiny warm wreath bulbs, with some off-axis placement for depth.
+ for(let i=0;i<15;i++){let a=i*tau/15+.13;bulbs.push(V(Math.cos(a)*.247,1.42+Math.sin(a)*.247,2.11))}
+ // Evergreen shrubs around the entrance: dense layered natural sprigs, light snow, winding strands.
+ const sprigGeom=new T.ConeGeometry(.068,.27,5),snowGeomDecor=new T.SphereGeometry(1,10,7);
+ const shrubSprigs=new T.InstancedMesh(sprigGeom,greens[1],152),shrubSnow=new T.InstancedMesh(snowGeomDecor,snowFest,22);decor.add(shrubSprigs,shrubSnow);
+ let twigIndex=0,snowIndex=0;
+ cabin.updateMatrixWorld();
+ for(let s of [-1,1]){
+  const center=V(s*2.62,0,2.66),world=cabin.localToWorld(center.clone());center.y=terrain(world.x,world.z)-cabin.position.y;
+  for(let i=0;i<76;i++){
+   const a=i*2.399963+noise(i,s)*.20,h=.08+(.84*noise(i,s+11)),r=.13+.33*Math.sqrt(1-h)*noise(i+9,s+4);
+   temp.position.set(center.x+Math.cos(a)*r,center.y+h,center.z+Math.sin(a)*r);
+   temp.quaternion.setFromUnitVectors(V(0,1,0),V(Math.cos(a)*.5,.70,Math.sin(a)*.5).normalize());
+   const n=.80+noise(i,s+9)*.55;temp.scale.set(n,n*(.8+.35*noise(i+4,s+6)),n);temp.updateMatrix();shrubSprigs.setMatrixAt(twigIndex,temp.matrix);
+   shrubSprigs.setColorAt(twigIndex++,new T.Color().setRGB(.74+.25*noise(i,2),.83+.24*noise(i,3),.75+.20*noise(i,4)));
+  }
+  for(let i=0;i<11;i++){
+   const a=i*2.399963,r=.06+noise(i,s)*.20;temp.position.set(center.x+Math.cos(a)*r,center.y+.57+noise(i,s+7)*.30,center.z+Math.sin(a)*r);temp.rotation.set(.13,0,.11);temp.scale.set(.12+noise(i,s+2)*.08,.04+noise(i,s+4)*.03,.12+noise(i,s+1)*.07);temp.updateMatrix();shrubSnow.setMatrixAt(snowIndex++,temp.matrix);
+  }
+  const coords=[];
+  for(let i=0;i<=36;i++){const f=i/36,angle=f*tau*2.28,r=.45*(1-.64*f);coords.push([center.x+Math.cos(angle)*r,center.y+.16+f*.79,center.z+Math.sin(angle)*r])}
+  strand(coords,.082);
+ }
+ // Hundreds of miniature lights rendered in two batches, not hundreds of actual point lights.
+ const wireGeom=new T.BufferGeometry();wireGeom.setAttribute('position',new T.Float32BufferAttribute(wire,3));
+ const cable=new T.LineSegments(wireGeom,new T.LineBasicMaterial({color:0x41392b,transparent:true,opacity:.35}));decor.add(cable);
+ const ledMat=new T.MeshBasicMaterial({color:0xfff0ce});const led=new T.InstancedMesh(new T.SphereGeometry(1,8,6),ledMat,bulbs.length);decor.add(led);
+ const haloPositions=[],haloColors=[];
+ for(let i=0;i<bulbs.length;i++){temp.position.copy(bulbs[i]);temp.rotation.set(0,0,0);temp.scale.setScalar(.026+noise(i,3)*.008);temp.updateMatrix();led.setMatrixAt(i,temp.matrix);const c=new T.Color(i%5===0?0xffd49a:0xfff4db);led.setColorAt(i,c);haloPositions.push(...bulbs[i].toArray());haloColors.push(c.r,c.g,c.b)}
+ const haloGeom=new T.BufferGeometry();haloGeom.setAttribute('position',new T.Float32BufferAttribute(haloPositions,3));haloGeom.setAttribute('color',new T.Float32BufferAttribute(haloColors,3));
+ const softGlow=new T.Points(haloGeom,new T.PointsMaterial({map:glowTex,color:0xffe6c6,vertexColors:true,size:.245,sizeAttenuation:true,transparent:true,opacity:.76,depthWrite:false,blending:T.AdditiveBlending}));decor.add(softGlow);
+ // One modest extra source pools warm light on the snowy porch/shrubs, existing house lamp remains.
+ const snowWash=new T.PointLight(0xffcf8d,11.5,4.5,2);snowWash.position.set(0,1.45,3.2);decor.add(snowWash);localLights.push(snowWash);
+}
 // A second forest surprise: a hare peeks into a warmly lit window, never moves the house.
 const hare=new T.Group();cabin.add(hare);hare.position.set(-1.32,.90,1.955);hare.visible=false;
 const hareSill=new T.Plane(V(0,1,0),-(cabin.position.y+1.025));renderer.localClippingEnabled=true;
@@ -211,41 +293,61 @@ for(let side of [-1,1]){
 const owlCaption=document.createElement('div');owlCaption.id='owl-caption';owlCaption.setAttribute('role','status');owlCaption.hidden=true;owlCaption.textContent='Блин, как я устала летать!';
 Object.assign(owlCaption.style,{position:'fixed',zIndex:'5',pointerEvents:'none',maxWidth:'min(85vw,300px)',width:'max-content',padding:'8px 13px',border:'1px solid #d5b47499',borderRadius:'13px',background:'#132536ed',boxShadow:'0 4px 20px #0008',transform:'translate(-50%,-115%)',color:'#fff4d6',font:'600 15px system-ui,sans-serif',textAlign:'center'});
 document.body.append(owlCaption);
-let owlAge=0,owlPrev=null,owlPath=null,owlSpoken=false,owlDone=false,owlVoice=null,owlPhase='sky';
+// Three visits, spaced by about half a minute of active play. owlDone opens the hare's window between them.
+const owlLines=['Блин, как я устала летать!','Блин, кажется, я заблудилась!','Чё-то я по кругу летаю, что ли?'];
+let owlAge=0,owlPrev=null,owlPath=null,owlSpoken=false,owlDone=false,owlVoice=null,owlPhase='sky',owlVisit=0,owlWait=0,owlSwooped=false;
+const owlSkySeconds=5.8,owlApproachSeconds=1.05,owlRestSeconds=3.0,owlDepartureSeconds=2.2;
+const owlGaps=[19,20.5]; // about 31–33 seconds from one approach to the next
 function stopOwlVoice(){if(owlVoice){try{speechSynthesis.cancel()}catch{}owlVoice=null}}
-function speakOwl(){if(!sound||typeof speechSynthesis==='undefined'||typeof SpeechSynthesisUtterance==='undefined')return;try{const choices=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith('ru'));if(!choices.length&&speechSynthesis.getVoices().length)return;const u=new SpeechSynthesisUtterance('Блин, как я устала летать!');u.lang='ru-RU';u.pitch=1.22;u.rate=.90;u.volume=.85;if(choices.length)u.voice=choices.find(v=>/female|irina|milena|алёна|ирина|милена/i.test(v.name))||choices[0];owlVoice=u;u.onend=u.onerror=()=>{if(owlVoice===u)owlVoice=null};speechSynthesis.speak(u)}catch{}}
+function speakOwl(line){if(!sound||typeof speechSynthesis==='undefined'||typeof SpeechSynthesisUtterance==='undefined')return;try{const choices=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith('ru'));if(!choices.length&&speechSynthesis.getVoices().length)return;const u=new SpeechSynthesisUtterance(line);u.lang='ru-RU';u.pitch=1.22;u.rate=.90;u.volume=.85;if(choices.length)u.voice=choices.find(v=>/female|irina|milena|алёна|ирина|милена/i.test(v.name))||choices[0];owlVoice=u;u.onend=u.onerror=()=>{if(owlVoice===u)owlVoice=null};speechSynthesis.speak(u)}catch{}}
+function owlWhoosh(){if(!sound)return;try{const ac=audioStart();if(!ac)return;const len=Math.floor(ac.sampleRate*.29),buffer=ac.createBuffer(1,len,ac.sampleRate),data=buffer.getChannelData(0);let prev=0;for(let i=0;i<len;i++){prev=.72*prev+.28*(Math.random()*2-1);data[i]=prev*Math.pow(Math.sin(Math.PI*i/len),1.8)}const src=ac.createBufferSource(),filter=ac.createBiquadFilter(),volume=ac.createGain();src.buffer=buffer;filter.type='lowpass';filter.frequency.setValueAtTime(330,ac.currentTime);filter.frequency.exponentialRampToValueAtTime(2200,ac.currentTime+.17);volume.gain.value=.18;src.connect(filter);filter.connect(volume);volume.connect(ac.destination);src.start()}catch{}}
+function initOwlPath(){
+ const radial=pos.clone().setY(0).normalize(),side=V(radial.z,0,-radial.x),sign=owlVisit%2===0?1:-1,p=(u,z,y)=>side.clone().multiplyScalar(sign*u).addScaledVector(radial,z).setY(y);
+ // The background flight finishes at the exact same point where the abrupt swoop begins.
+ const edge=p(-3.15,-1.7,4.05),near=p(-.95,2.1,2.55);
+ owlPath={sky:new T.CatmullRomCurve3([p(-12,-7,6.1),p(-8.1,-5.7,5.25),p(-5.4,-3.3,4.55),edge]),arrival:new T.CatmullRomCurve3([edge,p(-2.0,.62,3.15),near]),leave:new T.CatmullRomCurve3([near,p(.15,2.8,3.05),p(2.9,1.3,4.7),p(8,-4,6.9),p(14,-8,8.0)])};
+ owlAge=0;owlSpoken=false;owlSwooped=false;owlPhase='sky';owlDone=false;
+}
 function owlScene(t){
  const elapsed=owlPrev===null?0:Math.min(.2,Math.max(0,t-owlPrev));owlPrev=t;
- // Pause the cameo while a prediction or any modal is open. Never take control of the camera.
+ // Pause without stealing the camera, blocking the tree or disturbing a prediction's music.
  const active=started&&!revealActive&&$('modal').hidden&&$('welcome').hidden;
- if(!active){owlCaption.hidden=true;stopOwlVoice();bird.visible=!owlPath&&!owlDone;if(!owlPath&&!owlDone){const u=(t*.035)%1;bird.position.set(-15+u*30,6.6+.45*Math.sin(u*12),-8.8+Math.sin(u*3.14)*2);bird.rotation.set(.16,Math.PI/2,0);bird.scale.setScalar(.60);wings[0].rotation.z=.73*Math.sin(t*7);wings[1].rotation.z=-wings[0].rotation.z;}return;}
- bird.visible=true;
- if(owlDone){bird.visible=false;owlCaption.hidden=true;return}
- owlAge+=elapsed;
- if(!owlPath&&owlAge>=3){
-   // Arrange the approach in the player's actual viewing direction, even after they walk around the tree.
-   const radial=pos.clone().setY(0).normalize(),side=V(radial.z,0,-radial.x),p=(u,z,y)=>side.clone().multiplyScalar(u).addScaledVector(radial,z).setY(y);
-   owlPath={arrival:new T.CatmullRomCurve3([p(-12,-7,4.7),p(-5.4,-5.2,4.2),p(-2.8,-1.7,3.8),p(-2.0,.6,3.1),p(-.95,2.1,2.55)]),leave:new T.CatmullRomCurve3([p(-.95,2.1,2.55),p(.15,2.8,3.05),p(2.9,1.3,4.7),p(8,-4,6.9),p(14,-8,8.0)])};
- }
- if(!owlPath){const u=(t*.035)%1;bird.position.set(-15+u*30,6.6+.45*Math.sin(u*12),-8.8+Math.sin(u*3.14)*2);bird.rotation.set(.16,Math.PI/2,0);bird.scale.setScalar(.60);wings[0].rotation.z=.73*Math.sin(t*7);wings[1].rotation.z=-wings[0].rotation.z;return}
- const a=owlAge-3,approach=4.4,rest=3.0,departure=3.3;
- bird.scale.setScalar(.88);owlHead.rotation.set(0,0,0);
- if(a<approach){
-   owlPhase='approach';const u=Math.min(1,a/approach),f=u*u*(3-2*u),curve=owlPath.arrival,v=curve.getTangent(f);
-   bird.position.copy(curve.getPoint(f));bird.rotation.set(-.18,Math.atan2(v.x,v.z),.14*Math.sin(u*7));
+ if(!active){owlCaption.hidden=true;stopOwlVoice();bird.visible=false;return;}
+ if(owlDone){
+   bird.visible=false;owlCaption.hidden=true;
+   if(owlVisit>=owlLines.length)return;
+   owlWait+=elapsed;
+   // The existing hare is allowed to start only while owlDone is true.
+   // If it has already appeared, leave the entire stage and all speech to it until finished.
+   if(owlWait<owlGaps[owlVisit-1]||(hareStarted&&!hareDone))return;
+   owlWait=0;initOwlPath();
+ }else if(!owlPath){initOwlPath();}
+ bird.visible=true;owlAge+=elapsed;
+ const a=owlAge-owlSkySeconds,approach=owlApproachSeconds,rest=owlRestSeconds,departure=owlDepartureSeconds;
+ owlHead.rotation.set(0,0,0);
+ if(a<0){
+   owlPhase='sky';const u=Math.max(0,Math.min(1,owlAge/owlSkySeconds)),curve=owlPath.sky,v=curve.getTangent(u);
+   bird.position.copy(curve.getPoint(u));bird.rotation.set(.16,Math.atan2(v.x,v.z),.07*Math.sin(t*5));bird.scale.setScalar(.60);
+   wings[0].rotation.z=.73*Math.sin(t*7);wings[1].rotation.z=-wings[0].rotation.z;owlCaption.hidden=true;
+ }else if(a<approach){
+   owlPhase='approach';const u=Math.max(0,Math.min(1,a/approach)),f=1-Math.pow(1-u,2.4),curve=owlPath.arrival,v=curve.getTangent(f);
+   if(!owlSwooped){owlSwooped=true;owlWhoosh()}
+   bird.position.copy(curve.getPoint(f));bird.rotation.set(-.18,Math.atan2(v.x,v.z),.14*Math.sin(u*7));bird.scale.setScalar(.60+.28*f);
    wings[0].rotation.z=.91*Math.sin(t*13);wings[1].rotation.z=-wings[0].rotation.z;owlCaption.hidden=true;
  }else if(a<approach+rest){
    owlPhase='speech';const u=a-approach;
-   bird.position.copy(owlPath.arrival.getPoint(1));bird.position.y+=.035*Math.sin(u*8);bird.rotation.set(-.06,Math.atan2(pos.x-bird.position.x,pos.z-bird.position.z),.10*Math.sin(u*4));
+   bird.position.copy(owlPath.arrival.getPoint(1));bird.position.y+=.035*Math.sin(u*8);bird.rotation.set(-.06,Math.atan2(pos.x-bird.position.x,pos.z-bird.position.z),.10*Math.sin(u*4));bird.scale.setScalar(.88);
    owlHead.rotation.z=.12*Math.sin(u*3.7);wings[0].rotation.z=.72+.30*Math.sin(t*12);wings[1].rotation.z=-wings[0].rotation.z;
-   if(!owlSpoken){owlSpoken=true;speakOwl()}
+   if(!owlSpoken){owlSpoken=true;owlCaption.textContent=owlLines[owlVisit];speakOwl(owlLines[owlVisit])}
    camera.updateMatrixWorld();const screen=bird.position.clone().add(V(0,.52,0)).project(camera);
    owlCaption.style.left=Math.max(16,Math.min(84,50+screen.x*50))+'%';owlCaption.style.top=Math.max(25,Math.min(72,50-screen.y*50))+'%';owlCaption.hidden=false;
  }else if(a<approach+rest+departure){
    owlPhase='departure';owlCaption.hidden=true;stopOwlVoice();const u=(a-approach-rest)/departure,curve=owlPath.leave,v=curve.getTangent(u);
    bird.position.copy(curve.getPoint(u));bird.rotation.set(-.22,Math.atan2(v.x,v.z),-.15*Math.sin(u*4));bird.scale.setScalar(.88-.28*u);
    wings[0].rotation.z=.88*Math.sin(t*14);wings[1].rotation.z=-wings[0].rotation.z;
- }else{owlPhase='done';owlDone=true;bird.visible=false;owlCaption.hidden=true;stopOwlVoice()}
+ }else{
+   owlVisit++;owlDone=true;owlWait=0;owlPath=null;owlPhase=owlVisit===owlLines.length?'done':'interval';bird.visible=false;owlCaption.hidden=true;stopOwlVoice();
+ }
 }
 const smoke=[];for(let i=0;i<24;i++){let p=new T.Sprite(new T.SpriteMaterial({map:smokeTex,transparent:true,opacity:.45,depthWrite:false}));cabin.add(p);smoke.push(p)}
 // Use a photographic PBR conifer with individually modeled trunk, branches and needles.
@@ -268,6 +370,22 @@ let {pivot:hero,s:heroSize}=model(0,true);const heroScale=4.75/heroSize.y;hero.s
 for(let k=1;k<=6;k++){const {pivot}=model(k,true,k>=2);pivot.rotation.y=k*tau/7+.22;const h=.95+.045*Math.sin(k*2.7);pivot.scale.set(heroScale*1.25*(.92+.08*Math.sin(k*1.7)),heroScale*h,heroScale*1.25*(.91+.08*Math.cos(k*2.3)));pivot.position.set(.10*Math.sin(k*2.4),hero.position.y+.04*Math.cos(k),.10*Math.cos(k*2.4));scene.add(pivot);pivot.traverse(n=>{if(n.isMesh){n.castShadow=false;n.receiveShadow=false}})}
 
 const forest=[];for(let i=0;i<34;i++){const a=i*tau/34+rnd(-.07,.07),r=rnd(8.0,23),x=Math.sin(a)*r,z=Math.cos(a)*r;if(x>4&&x<13&&z<-8&&z>-17)continue;const {pivot,s}=model(i);let height=rnd(7.5,13.2),k=height/s.y; pivot.scale.set(k*rnd(.72,1.05),k,k*rnd(.72,1.05));pivot.rotation.y=rnd(0,tau);pivot.position.set(x,terrain(x,z),z);scene.add(pivot);forest.push(pivot);const v=model(i+1);v.pivot.rotation.y=pivot.rotation.y+1.84;v.pivot.scale.copy(pivot.scale).multiplyScalar(.91);v.pivot.position.copy(pivot.position);scene.add(v.pivot);forest.push(v.pivot)}
+// True extruded Cyrillic, Montserrat Bold (SIL OFL; glyph outlines, no remote font requests).
+const timecodeSign=new T.Group();scene.add(timecodeSign);timecodeSign.position.set(0,terrain(0,1.39)+.02,1.39);
+const signLetters=[{"letter":"Т","w":637,"ops":[["m",238,0],["l",238,605],["l",275,568],["l",15,568],["l",15,700],["l",622,700],["l",622,568],["l",362,568],["l",398,605],["l",398,0],["z"]]},{"letter":"А","w":799,"ops":[["m",8,0],["l",320,700],["l",480,700],["l",793,0],["l",623,0],["l",367,618],["l",431,618],["l",174,0],["z"],["m",164,150],["l",207,273],["l",567,273],["l",611,150],["z"]]},{"letter":"Й","w":821,"ops":[["m",87,0],["l",87,700],["l",248,700],["l",248,244],["l",582,700],["l",734,700],["l",734,0],["l",574,0],["l",574,455],["l",240,0],["z"],["m",410,745],["q",310,745,263.5,785.0],["q",217,825,216,898],["l",327,898],["q",328,862,348.5,843.5],["q",369,825,410,825],["q",450,825,471.0,843.5],["q",492,862,493,898],["l",604,898],["q",603,825,556.0,785.0],["q",509,745,410,745],["z"]]},{"letter":"М","w":963,"ops":[["m",87,0],["l",87,700],["l",221,700],["l",519,206],["l",448,206],["l",741,700],["l",875,700],["l",876,0],["l",724,0],["l",723,467],["l",752,467],["l",517,74],["l",445,74],["l",205,467],["l",239,467],["l",239,0],["z"]]},{"letter":"К","w":735,"ops":[["m",540,0],["l",322,337],["l",453,416],["l",724,0],["z"],["m",85,0],["l",85,700],["l",246,700],["l",246,0],["z"],["m",199,282],["l",199,417],["l",443,417],["l",443,282],["z"],["m",468,332],["l",319,350],["l",546,700],["l",717,700],["z"]]},{"letter":"О","w":842,"ops":[["m",422,-12],["q",339,-12,268.5,15.0],["q",198,42,146.5,91.0],["q",95,140,66.5,206.0],["q",38,272,38,350],["q",38,428,66.5,494.0],["q",95,560,147.0,609.0],["q",199,658,269.0,685.0],["q",339,712,421,712],["q",504,712,573.5,685.0],["q",643,658,694.5,609.0],["q",746,560,775.0,494.5],["q",804,429,804,350],["q",804,272,775.0,205.5],["q",746,139,694.5,90.5],["q",643,42,573.5,15.0],["q",504,-12,422,-12],["z"],["m",421,126],["q",468,126,507.5,142.0],["q",547,158,577.0,188.0],["q",607,218,623.5,259.0],["q",640,300,640,350],["q",640,400,623.5,441.0],["q",607,482,577.5,512.0],["q",548,542,508.0,558.0],["q",468,574,421,574],["q",374,574,334.5,558.0],["q",295,542,265.0,512.0],["q",235,482,218.5,441.0],["q",202,400,202,350],["q",202,301,218.5,259.5],["q",235,218,264.5,188.0],["q",294,158,334.0,142.0],["q",374,126,421,126],["z"]]},{"letter":"Д","w":831,"ops":[["m",211,110],["l",38,132],["q",74,131,97.5,157.0],["q",121,183,135.0,230.5],["q",149,278,155.5,342.0],["q",162,406,165,481],["l",173,700],["l",711,700],["l",711,72],["l",551,72],["l",551,568],["l",311,568],["l",308,466],["q",305,401,299.5,343.0],["q",294,285,283.0,237.5],["q",272,190,254.5,157.0],["q",237,124,211,110],["z"],["m",15,-145],["l",16,132],["l",809,132],["l",809,-145],["l",659,-145],["l",659,0],["l",165,0],["l",165,-145],["z"]]}], signScale=.00067, signTotal=signLetters.reduce((a,g)=>a+g.w,0)*signScale;
+const signMat=new T.MeshStandardMaterial({color:0xc38e46,metalness:.28,roughness:.48,emissive:0x68411a,emissiveIntensity:.13});
+const signEdge=new T.MeshStandardMaterial({color:0x6a462b,metalness:.26,roughness:.64});
+const signSnow=new T.MeshStandardMaterial({color:0xe9f3ff,roughness:.90,normalMap:snowProp.normalMap,normalScale:new T.Vector2(.17,.17)}),snowMoundGeo=new T.SphereGeometry(1,14,9);
+let signX=-signTotal/2;
+for(const glyph of signLetters){const path=new T.ShapePath();for(const op of glyph.ops){const n=op.slice(1).map(v=>v*signScale);switch(op[0]){case 'm':path.moveTo(...n);break;case 'l':path.lineTo(...n);break;case 'q':path.quadraticCurveTo(...n);break;case 'c':path.bezierCurveTo(...n);break;case 'z':path.currentPath.closePath();break}}
+ const shapes=path.toShapes(false);const ge=new T.ExtrudeGeometry(shapes,{depth:.125,bevelEnabled:true,bevelThickness:.012,bevelSize:.012,bevelSegments:2,curveSegments:8,steps:1});const letter=mesh(ge,[signMat,signEdge],timecodeSign,signX,.027,0);letter.castShadow=true;letter.receiveShadow=true;
+ // A soft snow cap follows the actual upper outline of each glyph, not a generic white box.
+ for(const shape of shapes){const outline=shape.getPoints(12);const minX=Math.min(...outline.map(p=>p.x)),maxX=Math.max(...outline.map(p=>p.x));for(let x=minX+.013;x<maxX-.009;x+=.050){let ys=[];for(let i=0;i<outline.length-1;i++){let a=outline[i],b=outline[i+1];if((a.x<=x&&x<=b.x)||(b.x<=x&&x<=a.x)){if(Math.abs(b.x-a.x)>.0001)ys.push(a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));}}if(!ys.length)continue;const y=Math.max(...ys);if(y<.31)continue;let cap=mesh(snowMoundGeo,signSnow,timecodeSign,signX+x,y+.047,.058);cap.scale.set(.044,.026,.076);cap.castShadow=true;}}
+ signX+=glyph.w*signScale;
+}
+// Natural bank behind the letters masks the overlapping root-model bases without changing the approved fir.
+for(let i=0;i<7;i++){const a=i*6.283/7,m=mesh(snowMoundGeo,signSnow,scene,Math.sin(a)*.56,terrain(Math.sin(a)*.56,Math.cos(a)*.56)+.07,Math.cos(a)*.56);m.scale.set(.52+.08*Math.sin(i*2),.20+.035*Math.cos(i),.48+.08*Math.cos(i*3));m.receiveShadow=true;}
+
 // Gold, ruby and rose glass ornaments are true 3D geometry with environmental reflections.
 const envC=document.createElement('canvas');envC.width=1024;envC.height=512;const ec=envC.getContext('2d'),eg=ec.createLinearGradient(0,0,0,512);eg.addColorStop(0,'#1b385d');eg.addColorStop(.55,'#7896ad');eg.addColorStop(1,'#e2eef9');ec.fillStyle=eg;ec.fillRect(0,0,1024,512);for(let i=0;i<28;i++){const x=rnd(0,1024),y=rnd(155,350),r=rnd(9,65),g=ec.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'#fff0c1');g.addColorStop(1,'#fff0c100');ec.fillStyle=g;ec.fillRect(x-r,y-r,r*2,r*2)}
 const env=new T.CanvasTexture(envC);env.mapping=T.EquirectangularReflectionMapping;env.colorSpace=T.SRGBColorSpace;scene.environment=env;
@@ -300,20 +418,20 @@ function hint(s){$('hint').textContent=s}
 function updateDay(){date=moscowDay();$('day').textContent=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long'}).format(new Date(date+'T12:00:00Z'));$('player').textContent=player||'Участник';}
 function choose(){ $('name').value=player;$('welcome').hidden=false}
 $('player').onclick=()=>hint('Ты уже вошёл через бот ТАЙМКОД.');
-$('enter').onclick=()=>{if(!player){hint('Открой игру из личного чата с ботом.');return}$('welcome').hidden=true;started=true;audioStart();play('ambient');updateDay();hint('Добро пожаловать! Осмотрись и найди золотой шар.')}
+$('enter').onclick=()=>{if(!player){hint('Открой игру из личного чата с ботом.');return}$('welcome').hidden=true;started=true;audioStart();play('ambient');updateDay();hint('Впереди огни. Нажми «Вперёд», чтобы выйти на поляну.')}
 $('name').addEventListener('keydown',e=>{if(e.key==='Enter')$('enter').click()});
 function popup(title,body){$('modal-title').textContent=title;$('modal-content').replaceChildren(body);$('modal').hidden=false}
 $('close').onclick=()=>$('modal').hidden=true;
 function textP(s){const p=document.createElement('p');p.textContent=s;return p}
 function showFortune(s){const d=document.createElement('div');d.append(textP(s));const small=document.createElement('small');small.textContent='✦ Сказочное пожелание, а не обещание будущего.';d.append(small);popup('Твоё предсказание',d)}
 $('collection').onclick=async()=>{try{let result=await winterApi('collection'),list=document.createElement('div'),ul=document.createElement('ul');for(let item of result.collection){let li=document.createElement('li');li.textContent=item.day.slice(8)+'.'+item.day.slice(5,7)+' · '+item.prediction;ul.append(li)}if(!ul.children.length)list.append(textP('Пока нет предсказаний. Найди золотой шар!'));else{list.append(ul);let dl=document.createElement('button');dl.textContent='Сохранить на память';dl.onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ul.innerText],{type:'text/plain;charset=utf-8'}));a.download='Мои предсказания.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};list.append(dl)}popup('Моя коллекция',list)}catch(e){hint(e.message)}};
-let pos=V(0,1.66,6.6),yaw=0,pitch=.105,orbit=null,moving=false,stepAt=0,last=0;
+let pos=V(0,1.66,10.72),yaw=0,pitch=.105,orbit=null,moving=false,stepAt=0,last=0,entryWalk=null,entryOpen=false;
 function lookAtTree(){yaw=Math.atan2(pos.x,pos.z);pitch=Math.atan2(2.35-pos.y,Math.hypot(pos.x,pos.z))}
 lookAtTree();function updateCamera(){camera.position.copy(pos);camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;camera.rotation.z=0;flashlight.position.copy(camera.position);flashlight.target.position.copy(camera.position).add(camera.getWorldDirection(V()).multiplyScalar(5))}
-function goOrbit(){if(orbit||revealActive)return;let r=Math.max(3.2,Math.min(7.5,Math.hypot(pos.x,pos.z))),a=Math.atan2(pos.x,pos.z);orbit={time:performance.now()/1000,r,a};hint('Обходим ёлку по кругу…');lookAtTree();play('walk');$('orbit').disabled=true}
+function goOrbit(){if(orbit||revealActive)return;entryWalk=null;entryOpen=true;let r=Math.max(3.2,Math.min(7.5,Math.hypot(pos.x,pos.z))),a=Math.atan2(pos.x,pos.z);orbit={time:performance.now()/1000,r,a};hint('Обходим ёлку по кругу…');lookAtTree();play('walk');$('orbit').disabled=true}
 $('orbit').onclick=goOrbit;
 const keys=new Set();window.addEventListener('keydown',e=>{if(['INPUT','SELECT'].includes(document.activeElement.tagName))return;let k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){e.preventDefault();keys.add(k)}if(k==='f')$('torch').click();if(k==='e')$('fortune').click()});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>keys.clear());
-function hold(id,k){let e=$(id);e.addEventListener('pointerdown',x=>{x.preventDefault();e.setPointerCapture(x.pointerId);keys.add(k)});for(let n of ['pointerup','pointercancel','lostpointercapture'])e.addEventListener(n,()=>keys.delete(k))}
+function hold(id,k){let e=$(id);e.addEventListener('pointerdown',x=>{x.preventDefault();e.setPointerCapture(x.pointerId);if(id==='ahead'&&!entryOpen&&started&&!revealActive){entryOpen=true;entryWalk={from:pos.clone(),start:null};hint('Тише… впереди огни праздничной поляны.');return}if(entryWalk)return;keys.add(k)});for(let n of ['pointerup','pointercancel','lostpointercapture'])e.addEventListener(n,()=>keys.delete(k))}
 hold('ahead','w');hold('back','s');hold('left','a');hold('right','d');
 let drag=null;const ray=new T.Raycaster(),pointer=new T.Vector2();
 renderer.domElement.addEventListener('pointerdown',e=>{if(orbit||revealActive)return;drag={x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)});
@@ -321,14 +439,14 @@ renderer.domElement.addEventListener('pointermove',e=>{if(!drag||orbit)return;ya
 renderer.domElement.addEventListener('pointerup',e=>{if(!drag)return;if(Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<6){pointer.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);ray.setFromCamera(pointer,camera);if(ray.intersectObject(magicBall,true).length)openFortune();else if(ray.intersectObject(bellG,true).length)ring();else if(ray.intersectObject(hero,true).length)shake()}drag=null});
 renderer.domElement.addEventListener('pointercancel',()=>drag=null);
 function walk(dt,t){if(!started||revealActive){moving=false;return}const old=pos.clone();
- if(orbit){let f=Math.min(1,(t-orbit.time)/16),a=orbit.a+tau*f;pos.x=Math.sin(a)*orbit.r;pos.z=Math.cos(a)*orbit.r;lookAtTree();if(f>=1){orbit=null;$('orbit').disabled=false;hint('Круг завершён. Выбери, что посмотреть.')}}else{if(keys.has('arrowleft'))yaw+=dt*1.35;if(keys.has('arrowright'))yaw-=dt*1.35;let f=(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0),side=(keys.has('d')?1:0)-(keys.has('a')?1:0);if(f||side){const dir=V(-Math.sin(yaw)*f+Math.cos(yaw)*side,0,-Math.cos(yaw)*f-Math.sin(yaw)*side).normalize();pos.addScaledVector(dir,dt*1.75);let r=Math.hypot(pos.x,pos.z);if(r<2.05||r>10.9){pos.setX(pos.x*T.MathUtils.clamp(r,2.05,10.9)/r);pos.setZ(pos.z*T.MathUtils.clamp(r,2.05,10.9)/r)}}}
+ if(entryWalk){entryWalk.start??=t;let u=Math.min(1,(t-entryWalk.start)/2.8),f=u*u*(3-2*u);pos.x=T.MathUtils.lerp(entryWalk.from.x,0,f);pos.z=T.MathUtils.lerp(entryWalk.from.z,6.6,f);lookAtTree();if(u>=1){entryWalk=null;hint('Вот и волшебная ёлка!')}}else if(orbit){let f=Math.min(1,(t-orbit.time)/16),a=orbit.a+tau*f;pos.x=Math.sin(a)*orbit.r;pos.z=Math.cos(a)*orbit.r;lookAtTree();if(f>=1){orbit=null;$('orbit').disabled=false;hint('Круг завершён. Выбери, что посмотреть.')}}else{if(keys.has('arrowleft'))yaw+=dt*1.35;if(keys.has('arrowright'))yaw-=dt*1.35;let f=(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0),side=(keys.has('d')?1:0)-(keys.has('a')?1:0);if(f||side){entryOpen=true;const dir=V(-Math.sin(yaw)*f+Math.cos(yaw)*side,0,-Math.cos(yaw)*f-Math.sin(yaw)*side).normalize();pos.addScaledVector(dir,dt*1.75);let r=Math.hypot(pos.x,pos.z);if(r<2.05||r>10.9){pos.setX(pos.x*T.MathUtils.clamp(r,2.05,10.9)/r);pos.setZ(pos.z*T.MathUtils.clamp(r,2.05,10.9)/r)}}}
  let was=moving;moving=old.distanceTo(pos)>.001;if(moving&&!was)play('walk');if(!moving&&was)play('ambient');if(moving&&t-stepAt>.57){crunch(.095);stepAt=t}pos.y=1.66+terrain(pos.x,pos.z)+(moving?Math.sin(t*10.1)*.025:0);
 }
 $('lights').onclick=()=>{lightsOn=!lightsOn;$('lights').setAttribute('aria-pressed',String(lightsOn));hint(lightsOn?'Гирлянда зажглась.':'Гирлянда погасла.')};
 $('shake').onclick=shake;$('bell').onclick=ring;$('torch').onclick=()=>{flashlight.visible=!flashlight.visible;$('torch').setAttribute('aria-pressed',String(flashlight.visible));hint(flashlight.visible?'Фонарик освещает ветки.':'Фонарик выключен.')};$('snow').onclick=()=>{heavy=12;hint('Пошёл волшебный снег!')};
 let revealStart=0,revealText='',prevYaw=0,prevPitch=0;
 let starBurst=0;const starParticles=[];for(let i=0;i<50;i++){let s=glow(scene,V(),.14);s.visible=false;starParticles.push(s)}
-async function openFortune(){if(!player)return choose();if(revealActive||orbit)return;updateDay();try{const prior=await winterApi('collection'),already=prior.collection.find(x=>x.day===date);if(already){showFortune(already.prediction);return}const result=await winterApi('prediction');revealText=result.prediction}catch(e){hint(e.message);return}revealActive=true;revealStart=performance.now()/1000;prevYaw=yaw;prevPitch=pitch;$('fortune').disabled=true;$('player').disabled=true;play('reveal');hint('Золотой шар готовит предсказание…')}
+async function openFortune(){if(!player)return choose();if(revealActive||orbit||entryWalk)return;updateDay();try{const prior=await winterApi('collection'),already=prior.collection.find(x=>x.day===date);if(already){showFortune(already.prediction);return}const result=await winterApi('prediction');revealText=result.prediction}catch(e){hint(e.message);return}revealActive=true;revealStart=performance.now()/1000;prevYaw=yaw;prevPitch=pitch;$('fortune').disabled=true;$('player').disabled=true;play('reveal');hint('Золотой шар готовит предсказание…')}
 $('fortune').onclick=openFortune;$('stars').onclick=()=>{starBurst=4.5;hint('Звёздочки рассыпались вокруг ёлки!')};$('cut').onclick=()=>hint('Ай-яй-яй, негодник! Разве можно рубить новогоднюю ёлку?');
 function reveal(t){if(!revealActive)return;let f=Math.min(1,(t-revealStart)/10.15),dir=magic.position.clone().sub(pos);let want=Math.atan2(-dir.x,-dir.z),diff=Math.atan2(Math.sin(want-prevYaw),Math.cos(want-prevYaw)),ease=Math.min(1,f*3);ease=ease*ease*(3-2*ease);yaw=prevYaw+diff*ease;pitch=T.MathUtils.lerp(prevPitch,Math.atan2(dir.y,Math.hypot(dir.x,dir.z)),ease);
  const power=.6+4*f;magicBall.material.emissiveIntensity=power;magicGlow.scale.setScalar(.66+f*1.7);magicLight.intensity=8+f*45;for(let i=0;i<starParticles.length;i++){let p=starParticles[i],a=i*2.399+t*.8,r=.22+f*.9,ph=Math.sin(t*2+i);p.visible=true;p.position.copy(magic.position).add(V(Math.cos(a)*r,ph*r*.7,Math.sin(a)*r));p.material.opacity=.3+.65*Math.sin(i+f*4)**2}
