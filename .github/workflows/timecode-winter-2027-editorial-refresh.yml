@@ -1,0 +1,99 @@
+name: TIMECODE winter 2027 editorial refresh (staged only)
+on:
+  push:
+    branches: [feature/timecode-holiday-2027]
+    paths: ['.github/workflows/timecode-winter-2027-editorial-refresh.yml']
+permissions:
+  contents: read
+concurrency:
+  group: timecode-winter-2027-private-stage
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check documentation and isolated allocation tests
+        run: |
+          set -euo pipefail
+          bash scripts/check-project-documentation.sh HEAD~1 HEAD
+          cd scripts/timecode-holiday-2027
+          python3 -m unittest -q test_campaign
+          python3 - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          bank=json.loads(Path('predictions.json').read_text())
+          assert len(bank)==len(set(bank))==380
+          assert 'Съёмка поздравления' not in ''.join(bank)
+          manifest=json.loads(Path('game_manifest.json').read_text())
+          for name in ['game.js','index.html','predictions.js','fortune.js']:
+              b=(Path('game_source')/name).read_bytes()
+              assert manifest[name]=={'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}, name
+          assert 'Как я устала летать' in Path('game_source/game.js').read_text() or 'как я устала летать' in Path('game_source/game.js').read_text()
+          PY
+      - name: Replace staged editorial files before scheduled installation
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          install -d -m700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          unset BOOM_SSH_KEY
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts 2>/dev/null
+          cd scripts/timecode-holiday-2027
+          tar -czf /tmp/winter-editorial.tgz predictions.json game_manifest.json game_source/{game.js,index.html,predictions.js,fortune.js}
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'test ! -e /opt/timecode-bot/timecode-bot/winter2027 && systemctl is-active --quiet timecode-winter2027-install.timer'
+          scp -i ~/.ssh/timecode -o BatchMode=yes /tmp/winter-editorial.tgz root@217.149.24.242:/root/timecode-winter2027-transfer/editorial-refresh.tgz
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 bash -s <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          d=/root/timecode-winter2027-transfer
+          p="$d/package"
+          test -d "$p"
+          test ! -e /opt/timecode-bot/timecode-bot/winter2027
+          systemctl is-active --quiet timecode-winter2027-install.timer
+          cd "$p"
+          python3 deploy_winter.py --check
+          python3 - "$d" <<'PY'
+          import sys, pathlib, tempfile, tarfile, shutil, hashlib, subprocess, json, os
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          root=pathlib.Path(sys.argv[1]); stage=root/'package'; archive=root/'editorial-refresh.tgz'
+          assert datetime.now(ZoneInfo('Europe/Moscow')).strftime('%Y-%m-%d %H:%M') < '2026-12-27 23:40'
+          files={'predictions.json':'predictions.json','game_manifest.json':'game_manifest.json',**{f'game_source/{n}':f'winter_2027_game/{n}' for n in ('game.js','index.html','predictions.js','fortune.js')}}
+          backup=pathlib.Path(tempfile.mkdtemp(prefix='editorial-backup-',dir=root)); backup.chmod(0o700)
+          with tarfile.open(archive,'r:gz') as tar:
+              members={m.name:m for m in tar.getmembers()}
+              assert set(members)==set(files) and all(m.isfile() and m.size<200000 for m in members.values())
+              payload={k:tar.extractfile(members[k]).read() for k in files}
+          bank=json.loads(payload['predictions.json']); assert len(bank)==len(set(bank))==380
+          old=json.loads((stage/'game_manifest.json').read_text()); new=json.loads(payload['game_manifest.json'])
+          assert set(old)==set(new)
+          for n in old:
+              if n in ('game.js','index.html','predictions.js','fortune.js'):
+                  b=payload['game_source/'+n]; assert new[n]=={'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}
+              else: assert old[n]==new[n]
+          for src,dst in files.items():
+              f=stage/dst; b=backup/dst; b.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(f,b)
+          try:
+              for src,dst in files.items():
+                  f=stage/dst; tmp=f.with_suffix(f.suffix+'.refresh');tmp.write_bytes(payload[src]);os.replace(tmp,f)
+              subprocess.run(['python3','-m','unittest','-q','test_campaign'],cwd=stage,check=True)
+              subprocess.run(['python3','deploy_winter.py','--check'],cwd=stage,check=True)
+          except BaseException:
+              for dst in files.values():shutil.copy2(backup/dst,stage/dst)
+              raise
+          archive.unlink()
+          print('STAGED EDITORIAL REFRESH OK: 380 distinct predictions; verified game assets; original audio untouched')
+          PY
+          systemctl is-active timecode-winter2027-install.timer
+          systemctl list-timers timecode-winter2027-install.timer --all --no-pager
+          systemctl is-active timecode-bot.service
+          curl -fsS --max-time 10 http://127.0.0.1:8097/health
+          echo 'Existing bot not restarted; calendar switch unchanged.'
+          REMOTE

@@ -1,19 +1,19 @@
 {
   "predictions.js": {
-    "bytes": 51380,
-    "sha256": "65f569f93809ba3bc6971475589dd2f6d034c9fe0b1fa68e22062cafc5b4c275"
+    "bytes": 31,
+    "sha256": "26a5d15de24f1ee8b9aea3d082f23f4d99a59b88d908c698bf26c86ab1e83efc"
   },
   "index.html": {
     "bytes": 5960,
     "sha256": "1f9a6ea00dfeebfbe344c55a5bee90542f0bb57fd851e5722b8ed653ef7a4f96"
   },
   "game.js": {
-    "bytes": 33519,
-    "sha256": "a362ba5a8e15f3417a78231449e99dff9108b03d6e1b57582079a0de8acebd32"
+    "bytes": 53338,
+    "sha256": "14fbaab79361605c39e98a258bffc17d473739aebfd6f63f38e1646df05f9b5e"
   },
   "fortune.js": {
-    "bytes": 1545,
-    "sha256": "311c07bcfcb2908e25cc24b5bb85240941c0ebbaea48612d3bcb5a16615881b2"
+    "bytes": 1567,
+    "sha256": "535c0de35c94e0bf3fa43d4c0720640d82ff7455d2b470675b51a13f6fe424d3"
   },
   "assets/snow_rough.jpg": {
     "bytes": 146089,

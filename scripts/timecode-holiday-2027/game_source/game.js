@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
-import {predictions,KEY,read,moscowDay,persistedIssue} from './fortune.js';
+import {moscowDay} from './fortune.js';
 const $=id=>document.getElementById(id);
 const auth=new URLSearchParams(location.hash.slice(1)).get('w')||sessionStorage.getItem('tc:winter2027:token')||'';
 if(auth){sessionStorage.setItem('tc:winter2027:token',auth);history.replaceState(null,'',location.pathname)}
@@ -38,15 +38,215 @@ function lantern(x,z,size=.8){let group=new T.Group();scene.add(group);group.pos
  const l=new T.PointLight(0xffab48,12*size,3.8,2);l.position.set(0,.32,0);group.add(l);localLights.push(l);lanterns.push({flame,halo,l,phase:rng()*10})}
 for(let [x,z,s] of [[-2.9,3.2,1.05],[3.1,3.1,.8],[-4.7,-2.8,.82],[4.4,-3.3,.9],[.1,-5.1,.8]])lantern(x,z,s);
 wood.map=texture('assets/pine/textures/pine_sapling_small_bark_diff_1k.jpg',2,true);wood.normalMap=texture('assets/pine/textures/pine_sapling_small_bark_nor_gl_1k.jpg',2);wood.normalScale.set(.26,.26);wood.color.set(0xa38871);
-const cabin=new T.Group();cabin.position.set(8,terrain(8,-13),-13);cabin.rotation.y=-.22;scene.add(cabin);
-box(4.5,.23,3.3,darkwood,cabin,0,.08,0);
-for(let y=.26;y<2.5;y+=.22){for(let z of [-1.6,1.6]){let log=cylinder(.13,.135,4.7,wood,cabin,0,y,z,10);log.rotation.z=Math.PI/2}for(let x of [-2.2,2.2]){let log=cylinder(.13,.135,3.5,wood,cabin,x,y,0,10);log.rotation.x=Math.PI/2}}
-box(.8,1.62,.08,darkwood,cabin,0,.97,1.75);for(let i=0;i<5;i++)box(.125,1.48,.065,wood,cabin,-.28+i*.14,.96,1.81);mesh(new T.SphereGeometry(.029,12,10),goldFallback(),cabin,.24,.89,1.87);function goldFallback(){return mat(0xe5bc6e,.22,.85)}for(let dx of [-1.38,1.38]){box(.69,.85,.05,windowMat,cabin,dx,1.42,1.73);box(.055,.91,.09,darkwood,cabin,dx,1.42,1.79);box(.75,.05,.09,darkwood,cabin,dx,1.42,1.79);for(let s of [-1,1])box(.08,.98,.12,darkwood,cabin,dx+s*.39,1.42,1.77)}
-for(let s of [-1,1]){let a=box(2.85,.21,4.1,darkwood,cabin,s*1.13,3.08,0);a.rotation.z=-s*.51;let b=box(2.91,.17,4.19,snowProp,cabin,s*1.13,3.24,0);b.rotation.z=-s*.51}
-const roofEnd=new T.Shape();roofEnd.moveTo(-2.2,2.4);roofEnd.lineTo(0,3.62);roofEnd.lineTo(2.2,2.4);roofEnd.closePath();for(let z of [-1.62,1.62])mesh(new T.ShapeGeometry(roofEnd),wood,cabin,0,0,z).material.side=T.DoubleSide;
-box(.52,1.2,.53,mat(0x535151,.92),cabin,-1.15,3.58,-.35);box(.67,.14,.67,darkwood,cabin,-1.15,4.24,-.35);
+const cabin=new T.Group();cabin.position.set(7.5,terrain(7.5,-11.3),-11.3);cabin.rotation.y=-.22;scene.add(cabin);
+// A real winter izba: locally painted timber, masonry and window glass; no shared random state.
+{
+ const noise=(a,b)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s)};
+ function paintedTexture(w,h,paint){const c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
+ const grain=paintedTexture(192,512,(g,w,h)=>{
+  const grd=g.createLinearGradient(0,0,w,0);['#745039','#af8960','#8c633e','#b1916e','#5e3a25'].forEach((v,i)=>grd.addColorStop(i/4,v));g.fillStyle=grd;g.fillRect(0,0,w,h);
+  for(let i=0;i<420;i++){const x=noise(i,1)*w,curve=noise(i,2)*10-5;g.beginPath();g.moveTo(x,0);g.bezierCurveTo(x+curve,150,x-curve*.8,330,x+curve*.2,h);g.lineWidth=.25+noise(i,5)*1.1;g.strokeStyle=noise(i,7)>.55?'rgba(246,215,166,.14)':'rgba(31,13,7,.17)';g.stroke()}
+  for(let i=0;i<12;i++){const x=noise(i,8)*w,y=noise(i,9)*h;g.save();g.translate(x,y);g.scale(.48,1);for(let r=3;r<12;r+=1.8){g.beginPath();g.ellipse(0,0,r,r*2.7,.1,0,Math.PI*2);g.strokeStyle=`rgba(58,29,17,${.33-r*.014})`;g.lineWidth=.8;g.stroke()}g.restore()}
+ });
+ const shingles=paintedTexture(512,512,(g,w,h)=>{
+  g.fillStyle='#484347';g.fillRect(0,0,w,h);
+  for(let row=0;row<12;row++)for(let col=-1;col<10;col++){const x=col*57+(row%2)*28,y=row*43,v=42+Math.floor(noise(row,col)*18);g.fillStyle=`rgb(${v+6},${v+3},${v})`;g.fillRect(x+1,y+1,56,40);g.fillStyle='#25262a';g.fillRect(x,y+40,57,3);g.fillStyle='rgba(190,172,148,.14)';g.fillRect(x+2,y+2,53,2);for(let i=0;i<7;i++){g.fillStyle='rgba(10,9,10,.12)';g.fillRect(x+noise(i+row,col)*55,y+4,1,33)}}
+ });
+ const stoneTex=paintedTexture(256,256,(g,w,h)=>{
+  g.fillStyle='#5e5a56';g.fillRect(0,0,w,h);
+  for(let row=0;row<8;row++)for(let col=-1;col<6;col++){const x=col*50+(row%2)*24,y=row*32,v=70+Math.floor(noise(row,col)*28);g.fillStyle=`rgb(${v+14},${v+5},${v})`;g.fillRect(x+2,y+2,46,28);g.fillStyle='rgba(220,210,195,.23)';g.fillRect(x+2,y+2,46,2);g.fillStyle='rgba(30,26,23,.32)';g.fillRect(x+2,y+28,46,2);for(let i=0;i<20;i++){g.fillStyle='rgba(20,18,16,.22)';g.fillRect(x+5+noise(i,col+row)*38,y+3+noise(i+25,row)*24,1,1)}}
+ });
+ const timber=mat(0xc8af92,.92,0,{map:grain,bumpMap:grain,bumpScale:.018});
+ const timberAlt=mat(0x9d7c58,.92,0,{map:grain,bumpMap:grain,bumpScale:.02});
+ const frameWood=mat(0xb7a088,.84,0,{map:grain,bumpMap:grain,bumpScale:.013});
+ const deepWood=mat(0x392d24,.94,0,{map:grain});
+ const slate=mat(0xa6a6a6,.96,0,{map:shingles,bumpMap:shingles,bumpScale:.04});
+ const masonry=mat(0xbeb9b0,.96,0,{map:stoneTex,bumpMap:stoneTex,bumpScale:.05});
+ const roofSnow=snowProp.clone();roofSnow.roughness=.97;roofSnow.normalScale.set(.27,.27);
+ const cabinGold=mat(0x9f7332,.39,.7);
+ const cabinGlass=paintedTexture(192,256,(g,w,h)=>{
+  const grd=g.createRadialGradient(w*.49,h*.70,4,w*.49,h*.64,h*.83);grd.addColorStop(0,'#ffecb7');grd.addColorStop(.55,'#e5a04d');grd.addColorStop(1,'#9b582d');g.fillStyle=grd;g.fillRect(0,0,w,h);
+  // curtains part in the middle; a dark lower sill and vague homely objects behind the glass
+  for(let sign of [-1,1]){g.save();if(sign===1){g.translate(w,0);g.scale(-1,1)}g.beginPath();g.moveTo(0,0);g.lineTo(w*.44,0);g.bezierCurveTo(w*.4,h*.3,w*.23,h*.6,w*.34,h);g.lineTo(0,h);g.closePath();g.fillStyle='rgba(131,60,28,.39)';g.fill();for(let i=0;i<7;i++){g.beginPath();g.moveTo(i*7,0);g.quadraticCurveTo(i*4+10,h*.5,i*6+5,h);g.strokeStyle='rgba(255,235,174,.22)';g.lineWidth=2;g.stroke()}g.restore()}
+  g.fillStyle='rgba(88,45,20,.43)';g.fillRect(0,h*.87,w,h*.13);g.beginPath();g.moveTo(w*.53,h*.89);g.lineTo(w*.50,h*.71);g.lineTo(w*.70,h*.71);g.lineTo(w*.66,h*.91);g.fillStyle='rgba(79,45,22,.58)';g.fill();
+  g.fillStyle='rgba(255,248,219,.1)';g.beginPath();g.moveTo(w*.12,0);g.lineTo(w*.33,0);g.lineTo(w*.78,h);g.lineTo(w*.66,h);g.closePath();g.fill();
+ });
+ const cozyPane=mat(0xffe6be,.32,0,{map:cabinGlass,emissive:0xffbb60,emissiveMap:cabinGlass,emissiveIntensity:1.55});
+ const stoneFoot=box(4.65,.25,3.55,masonry,cabin,0,.115,0);stoneFoot.receiveShadow=true;
+ // A solid body behind the individually rounded interlocking logs.
+ box(4.27,2.13,3.02,deepWood,cabin,0,1.30,0);
+ const cutEnd=paintedTexture(128,128,(g,w,h)=>{g.fillStyle='#a67c4e';g.fillRect(0,0,w,h);for(let r=6;r<65;r+=4.3){g.beginPath();g.ellipse(w*.5,h*.5,r,r*(.9+.08*noise(r,2)),noise(r,3)*.1,0,Math.PI*2);g.strokeStyle='rgba(68,39,20,.36)';g.lineWidth=.9;g.stroke()}g.strokeStyle='rgba(61,33,16,.52)';g.beginPath();g.moveTo(w*.5,h*.5);g.lineTo(w*.92,h*.21);g.stroke()});
+ const endWood=mat(0xc9ac8a,.93,0,{map:cutEnd,bumpMap:cutEnd,bumpScale:.011});
+ const longLog=new T.CylinderGeometry(.132,.137,4.70,16),sideLog=new T.CylinderGeometry(.132,.137,3.58,16);
+ for(let i=0;i<10;i++){let y=.33+i*.219;
+  for(let s of [-1,1]){const m=mesh(longLog,[i%3===0?timberAlt:timber,endWood,endWood],cabin,0,y,s*1.56);m.rotation.z=Math.PI/2;m.receiveShadow=true}
+  for(let s of [-1,1]){const m=mesh(sideLog,[i%3===1?timberAlt:timber,endWood,endWood],cabin,s*2.15,y+.035,0);m.rotation.x=Math.PI/2;m.receiveShadow=true}
+ }
+ // Layered casements, shutters, mullions and snow-covered ledges on every face.
+ function windowAt(x,y,z,angle,w=.75,h=.98,shutter=true){
+  const a=new T.Group();a.position.set(x,y,z);a.rotation.y=angle;cabin.add(a);
+  box(w+.18,h+.18,.135,deepWood,a,0,0,0);box(w,h,.05,cozyPane,a,0,0,.082);
+  for(let s of [-1,1]){box(.084,h+.13,.085,frameWood,a,s*(w*.5+.035),0,.117);box(w+.15,.082,.085,frameWood,a,0,s*(h*.5+.025),.117)}
+  for(let s of [-1,1])box(.04,h,.06,deepWood,a,s*w*.166,0,.13);
+  box(w,.046,.062,deepWood,a,0,.035,.13);
+  box(w+.23,.08,.20,frameWood,a,0,-h*.5-.09,.13);box(w+.27,.04,.22,roofSnow,a,0,-h*.5-.032,.14);
+  // Carved header and thin drift, giving the windows depth instead of yellow rectangles.
+  box(w+.22,.10,.15,frameWood,a,0,h*.5+.11,.12);box(w+.24,.045,.18,roofSnow,a,0,h*.5+.18,.12);
+  if(shutter)for(let s of [-1,1]){let lx=s*(w*.5+.20);box(.26,h+.05,.07,timberAlt,a,lx,0,.12);for(let n=-1;n<=1;n++)box(.022,h-.04,.035,deepWood,a,lx+n*.075,0,.17);for(let yy of [-h*.31,h*.31])box(.29,.048,.045,frameWood,a,lx,yy,.17)}
+  glow(a,V(0,0,.18),Math.max(w,h)*1.45,0xffbb68).material.opacity=.25;
+ }
+ windowAt(-1.32,1.42,1.73,0,.79,1.0);windowAt(1.37,1.42,1.73,0,.79,1.0);
+ for(let s of [-1,1]){windowAt(s*2.31,1.43,-.65,s*Math.PI/2,.83,.98);windowAt(s*2.31,1.43,.68,s*Math.PI/2,.78,.98);windowAt(s*1.22,1.40,-1.73,Math.PI,.75,.93)}
+ // Tall recessed wooden door with its own little porch roof and timber joinery.
+ box(.93,1.70,.11,deepWood,cabin,0,1.09,1.75);
+ for(let i=0;i<6;i++)box(.114,1.49,.07,timberAlt,cabin,-.319+i*.128,1.085,1.83);
+ for(let s of [-1,1]){box(.08,1.72,.13,frameWood,cabin,s*.45,1.09,1.83);box(.97,.09,.13,frameWood,cabin,0,1.09+s*.84,1.83)}
+ box(.61,.55,.033,deepWood,cabin,0,1.40,1.88);box(.51,.46,.025,cozyPane,cabin,0,1.40,1.91);box(.035,.48,.035,frameWood,cabin,0,1.40,1.94);box(.53,.04,.04,frameWood,cabin,0,1.40,1.94);
+ for(let y of [.48,.87])box(.75,.075,.05,frameWood,cabin,0,y,1.89);
+ mesh(new T.SphereGeometry(.033,12,10),cabinGold,cabin,.31,.89,1.96);
+ box(1.60,.17,.81,masonry,cabin,0,.085,2.33);box(1.42,.15,.61,frameWood,cabin,0,.229,2.12);box(1.58,.034,.78,roofSnow,cabin,0,.196,2.36);
+ // The main roof slopes down over generous overhanging eaves, with a coherent snowy ridge.
+ const pitch=.565,roofHalf=2.62,roofWidth=roofHalf/Math.cos(pitch);
+ for(let s of [-1,1]){const panel=box(roofWidth,.20,4.19,slate,cabin,s*roofHalf*.5,3.17,0);panel.rotation.z=-s*pitch;panel.castShadow=true;
+  const cover=box(roofWidth+.105,.18,4.30,roofSnow,cabin,s*roofHalf*.5+s*.045,3.35,0);cover.rotation.z=-s*pitch;cover.receiveShadow=true;
+  // Rounded uneven soft snow fringe follows the edge, with several subtle hanging drifts.
+  const eave=box(.13,.14,4.32,deepWood,cabin,s*2.65,2.44,0);eave.castShadow=true;
+  for(let n=0;n<11;n++){const q=mesh(new T.SphereGeometry(1,10,7),roofSnow,cabin,s*(2.63+noise(n,s)*.05),2.63-noise(n,s+2)*.07,-1.97+n*.39);q.scale.set(.12+noise(n,s+3)*.07,.08+noise(n,s+4)*.06,.27)}
+ }
+ const ridge=cylinder(.12,.12,4.41,roofSnow,cabin,0,4.065,0,12);ridge.rotation.x=Math.PI/2;
+ // Front/rear gables with vertical boards, attic casements and ornamental timbers.
+ const gable=new T.Shape();gable.moveTo(-2.21,2.42);gable.lineTo(0,3.83);gable.lineTo(2.21,2.42);gable.closePath();
+ const gableMat=timber.clone();gableMat.side=T.DoubleSide;
+ for(let s of [-1,1]){const gz=s*1.64;mesh(new T.ShapeGeometry(gable),gableMat,cabin,0,0,gz);
+  for(let i=-9;i<=9;i++){let x=i*.223,top=3.82-Math.abs(x)*.637;box(.018,Math.max(.02,top-2.44),.035,deepWood,cabin,x,(top+2.44)*.5,gz+s*.022)}
+  for(let k of [-1,1]){const edge=box(2.90,.115,.14,frameWood,cabin,k*1.24,3.10,gz+s*.09);edge.rotation.z=-k*pitch}
+  box(4.50,.095,.15,frameWood,cabin,0,2.45,gz+s*.09);box(.10,1.26,.11,frameWood,cabin,0,3.09,gz+s*.10);
+  windowAt(0,3.03,gz+s*.15,s===1?0:Math.PI,.54,.56,false);
+ }
+ // Small timber entrance canopy: a second roofline, supported by posts and diagonal braces.
+ for(let s of [-1,1]){box(.105,1.91,.105,frameWood,cabin,s*.74,1.21,2.51);const brace=box(.075,.48,.075,frameWood,cabin,s*.57,1.99,2.51);brace.rotation.z=-s*.69;box(1.06,.105,.105,deepWood,cabin,0,2.15,2.51)}
+ for(let s of [-1,1]){let b=box(1.15,.115,1.22,slate,cabin,s*.48,2.38,2.04);b.rotation.z=-s*.46;let a=box(1.19,.13,1.30,roofSnow,cabin,s*.48,2.50,2.04);a.rotation.z=-s*.46}
+ const porchRidge=cylinder(.084,.084,1.30,roofSnow,cabin,0,2.78,2.04,10);porchRidge.rotation.x=Math.PI/2;
+ // Masonry chimney. Its top is deliberately left at the original 4.35 smoke origin.
+ box(.54,1.22,.55,masonry,cabin,-1.15,3.59,-.35);box(.68,.105,.68,masonry,cabin,-1.15,4.21,-.35);box(.59,.045,.59,roofSnow,cabin,-1.15,4.286,-.35);
+ box(.31,.022,.31,deepWood,cabin,-1.15,4.314,-.35);
+ // The cottage's warm welcome: a porch lantern, a stack of firewood under the eave and snow on top.
+ box(.14,.28,.13,deepWood,cabin,.61,1.88,1.96);box(.105,.18,.135,cozyPane,cabin,.61,1.88,2.02);glow(cabin,V(.61,1.89,2.10),.57,0xffca74).material.opacity=.55;
+ for(let i=0;i<4;i++){for(let j=0;j<3;j++){const l=cylinder(.075,.082,.48,[timberAlt,endWood,endWood],cabin,1.93+(j-1)*.14,.20+i*.135,2.05,10);l.rotation.x=Math.PI/2}}
+ box(.66,.09,.62,roofSnow,cabin,1.93,.77,2.05);
+}
 const cabinLight=new T.PointLight(0xffb05c,23,7,2);cabinLight.position.set(0,1.5,2.2);cabin.add(cabinLight);localLights.push(cabinLight);
-const smokec=document.createElement('canvas');smokec.width=smokec.height=64;const smctx=smokec.getContext('2d'),sg=smctx.createRadialGradient(32,32,1,32,32,31);sg.addColorStop(0,'rgba(212,224,235,.65)');sg.addColorStop(.45,'rgba(180,198,218,.36)');sg.addColorStop(1,'rgba(150,169,196,0)');smctx.fillStyle=sg;smctx.fillRect(0,0,64,64);const smokeTex=new T.CanvasTexture(smokec);const bird=new T.Group();scene.add(bird);const birdMat=mat(0x293547,.86);const birdBody=mesh(new T.SphereGeometry(.12,12,8),birdMat,bird);birdBody.scale.set(.65,.56,1.65);const wings=[];for(let side of [-1,1]){let root=new T.Group();root.position.set(side*.06,.015,0);bird.add(root);const w=new T.Shape();w.moveTo(0,0);w.quadraticCurveTo(side*.21,.19,side*.54,.06);w.quadraticCurveTo(side*.28,-.20,0,-.08);w.closePath();const wm=mesh(new T.ShapeGeometry(w,12),birdMat,root);wm.rotation.x=-Math.PI/2;wm.material.side=T.DoubleSide;wings.push(root)}
+// A second forest surprise: a hare peeks into a warmly lit window, never moves the house.
+const hare=new T.Group();cabin.add(hare);hare.position.set(-1.32,.90,1.955);hare.visible=false;
+const hareSill=new T.Plane(V(0,1,0),-(cabin.position.y+1.025));renderer.localClippingEnabled=true;
+const hareFur=mat(0xe4ddca,.95,0,{emissive:0x9b8064,emissiveIntensity:.13,clippingPlanes:[hareSill]});
+const hareFurLight=mat(0xfaf0df,.95,0,{emissive:0xba9e80,emissiveIntensity:.14,clippingPlanes:[hareSill]});
+const harePink=mat(0x9e665c,.85,0,{clippingPlanes:[hareSill]});
+const hareDark=mat(0x251d1a,.30,0,{clippingPlanes:[hareSill]});
+const hareOval=new T.SphereGeometry(1,16,12);
+function harePart(parent,m,x,y,z,sx,sy,sz){const a=mesh(hareOval,m,parent,x,y,z);a.scale.set(sx,sy,sz);return a}
+const hareHead=new T.Group();hare.add(hareHead);
+const hareBody=harePart(hare,hareFur,0,.065,-.025,.17,.22,.07);
+harePart(hareHead,hareFur,0,.30,0,.19,.205,.085);
+harePart(hareHead,hareFurLight,-.066,.24,.055,.098,.08,.048);harePart(hareHead,hareFurLight,.066,.24,.055,.098,.08,.048);
+harePart(hareHead,hareDark,0,.279,.105,.032,.022,.017);
+const hareEars=[];
+for(let s of [-1,1]){
+ const e=new T.Group();e.position.set(s*.109,.44,-.017);e.rotation.z=-s*.12;hareHead.add(e);hareEars.push(e);
+ harePart(e,hareFur,0,.192,0,.067,.235,.047);harePart(e,harePink,0,.202,.036,.035,.177,.019);
+ harePart(hareHead,hareDark,s*.084,.358,.078,.043,.046,.026);harePart(hareHead,hareFurLight,s*.084-.011,.372,.101,.012,.014,.006);
+ harePart(hare,hareFurLight,s*.109,.10,.079,.065,.044,.048);
+}
+const hareCaption=document.createElement('div');hareCaption.id='hare-caption';hareCaption.setAttribute('role','status');hareCaption.textContent='О! А вы что тут делаете?';hareCaption.hidden=true;
+Object.assign(hareCaption.style,{position:'fixed',zIndex:'5',pointerEvents:'none',maxWidth:'min(85vw,300px)',width:'max-content',padding:'8px 13px',border:'1px solid #d5b47499',borderRadius:'13px',background:'#132536ed',boxShadow:'0 4px 20px #0008',transform:'translate(-50%,-115%)',color:'#fff4d6',font:'600 15px system-ui,sans-serif',textAlign:'center'});document.body.append(hareCaption);
+let hareElapsed=0,hareDelay=0,harePrev=null,hareStarted=false,hareSpoken=false,hareDone=false,hareVoice=null;
+function stopHareVoice(){if(hareVoice){try{speechSynthesis.cancel()}catch{}hareVoice=null}}
+function speakHare(){if(!sound||typeof speechSynthesis==='undefined'||typeof SpeechSynthesisUtterance==='undefined')return;try{const choices=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith('ru'));if(!choices.length&&speechSynthesis.getVoices().length)return;const u=new SpeechSynthesisUtterance('О! А вы что тут делаете?');u.lang='ru-RU';u.pitch=1.12;u.rate=.99;u.volume=.85;if(choices.length)u.voice=choices.find(v=>/male|pavel|павел|dmitry|дмитрий/i.test(v.name))||choices[0];hareVoice=u;u.onend=u.onerror=()=>{if(hareVoice===u)hareVoice=null};speechSynthesis.speak(u)}catch{}}
+function hareScene(t){
+ const dt=harePrev===null?0:Math.min(.2,Math.max(0,t-harePrev));harePrev=t;
+ if(!sound)stopHareVoice();
+ const active=started&&!revealActive&&$('modal').hidden&&$('welcome').hidden;
+ if(!active||!owlDone||hareDone){hare.visible=false;hareCaption.hidden=true;stopHareVoice();return}
+ hareDelay+=dt;
+ // Wait until the warmly lit front window actually enters the player's view.
+ camera.updateMatrixWorld();cabin.updateMatrixWorld();const anchor=cabin.localToWorld(V(-1.32,1.95,2.06)),screen=anchor.clone().project(camera),front=cabin.localToWorld(V(-1.32,1.95,4.0)).sub(anchor).normalize(),viewer=camera.position.clone().sub(anchor).normalize();
+ const onScreen=screen.z>-1&&screen.z<1&&Math.abs(screen.x)<.88&&Math.abs(screen.y)<.80&&front.dot(viewer)>.18;
+ if(!hareStarted){if(hareDelay<4.2||!onScreen)return;hareStarted=true}
+ hareElapsed+=dt;const a=hareElapsed,inTime=.64,hold=3.0,outTime=.58;
+ if(a>=inTime+hold+outTime){hareDone=true;hare.visible=false;hareCaption.hidden=true;stopHareVoice();return}
+ let u=a<inTime?a/inTime:a>inTime+hold?(inTime+hold+outTime-a)/outTime:1;u=T.MathUtils.clamp(u,0,1);u=u*u*(3-2*u);
+ hare.visible=true;hare.position.y=.23+.75*u;hareHead.rotation.z=.055*Math.sin(t*5);hareEars[0].rotation.z=.12+.05*Math.sin(t*6);hareEars[1].rotation.z=-.12-.04*Math.sin(t*6+.4);
+ const saying=a>=inTime&&a<inTime+hold;
+ if(saying&&!hareSpoken){hareSpoken=true;speakHare()}
+ hareCaption.hidden=!(saying&&onScreen);hareCaption.style.left=Math.max(16,Math.min(84,50+screen.x*50))+'%';hareCaption.style.top=Math.max(22,Math.min(72,50-screen.y*50))+'%';
+ if(!saying&&hareSpoken)stopHareVoice();
+}
+const smokec=document.createElement('canvas');smokec.width=smokec.height=64;const smctx=smokec.getContext('2d'),sg=smctx.createRadialGradient(32,32,1,32,32,31);sg.addColorStop(0,'rgba(212,224,235,.65)');sg.addColorStop(.45,'rgba(180,198,218,.36)');sg.addColorStop(1,'rgba(150,169,196,0)');smctx.fillStyle=sg;smctx.fillRect(0,0,64,64);const smokeTex=new T.CanvasTexture(smokec);// A little forest owl: individually modelled feathers, amber eyes and a tiny beak.
+const bird=new T.Group();scene.add(bird);
+const owlBrown=mat(0x756052,.92),owlWing=mat(0x4c3b32,.91),owlFeather=mat(0xa18569,.95),owlFace=mat(0xddcfb0,.91),owlDark=mat(0x35291f,.8),owlGold=mat(0xd8a54e,.55),owlPupil=mat(0x100f10,.28),owlGlint=new T.MeshBasicMaterial({color:0xfff8df});
+const owlOval=new T.SphereGeometry(1,20,14);
+function owlPart(parent,material,x,y,z,sx,sy,sz){const m=mesh(owlOval,material,parent,x,y,z);m.scale.set(sx,sy,sz);return m}
+owlPart(bird,owlBrown,0,-.08,-.015,.25,.32,.235);
+owlPart(bird,owlFeather,0,-.13,.14,.19,.25,.13);
+const owlHead=new T.Group();owlHead.position.set(0,.22,.025);bird.add(owlHead);owlPart(owlHead,owlBrown,0,0,0,.285,.255,.235);
+for(let s of [-1,1]){
+ const ear=mesh(new T.ConeGeometry(.083,.175,7),owlWing,owlHead,s*.205,.205,-.015);ear.rotation.z=-s*.23;
+ owlPart(owlHead,owlFace,s*.122,-.012,.166,.151,.164,.073);
+ owlPart(owlHead,owlDark,s*.125,-.006,.222,.114,.122,.043);
+ owlPart(owlHead,owlGold,s*.125,-.006,.251,.100,.105,.035);
+ owlPart(owlHead,owlPupil,s*.125,-.006,.279,.068,.074,.025);
+ owlPart(owlHead,owlGlint,s*.125-.022,.022,.302,.017,.017,.009);
+ const brow=owlPart(owlHead,owlFeather,s*.12,.127,.20,.14,.029,.045);brow.rotation.z=s*.13;
+}
+const beak=mesh(new T.ConeGeometry(.048,.116,10),owlGold,owlHead,0,-.088,.246);beak.rotation.x=Math.PI*.70;
+for(let i=-1;i<=1;i++){const f=owlPart(bird,i===0?owlWing:owlBrown,i*.070,-.21,-.19,.065,.09,.21);f.rotation.x=-.17}
+const wings=[];
+for(let side of [-1,1]){
+ const root=new T.Group();root.position.set(side*.20,-.065,-.035);bird.add(root);
+ const upper=owlPart(root,owlBrown,side*.17,.015,-.005,.24,.078,.19);upper.rotation.y=side*.16;
+ for(let j=0;j<7;j++){const f=owlPart(root,j%2?owlWing:owlBrown,side*(.20+j*.065),-.025,-.11-j*.009,.091,.045,.22-j*.012);f.rotation.y=-side*(.17+j*.025)}
+ const tip=owlPart(root,owlWing,side*.64,-.025,-.13,.19,.042,.098);tip.rotation.y=-side*.34;
+ wings.push(root);
+}
+const owlCaption=document.createElement('div');owlCaption.id='owl-caption';owlCaption.setAttribute('role','status');owlCaption.hidden=true;owlCaption.textContent='Блин, как я устала летать!';
+Object.assign(owlCaption.style,{position:'fixed',zIndex:'5',pointerEvents:'none',maxWidth:'min(85vw,300px)',width:'max-content',padding:'8px 13px',border:'1px solid #d5b47499',borderRadius:'13px',background:'#132536ed',boxShadow:'0 4px 20px #0008',transform:'translate(-50%,-115%)',color:'#fff4d6',font:'600 15px system-ui,sans-serif',textAlign:'center'});
+document.body.append(owlCaption);
+let owlAge=0,owlPrev=null,owlPath=null,owlSpoken=false,owlDone=false,owlVoice=null,owlPhase='sky';
+function stopOwlVoice(){if(owlVoice){try{speechSynthesis.cancel()}catch{}owlVoice=null}}
+function speakOwl(){if(!sound||typeof speechSynthesis==='undefined'||typeof SpeechSynthesisUtterance==='undefined')return;try{const choices=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith('ru'));if(!choices.length&&speechSynthesis.getVoices().length)return;const u=new SpeechSynthesisUtterance('Блин, как я устала летать!');u.lang='ru-RU';u.pitch=1.22;u.rate=.90;u.volume=.85;if(choices.length)u.voice=choices.find(v=>/female|irina|milena|алёна|ирина|милена/i.test(v.name))||choices[0];owlVoice=u;u.onend=u.onerror=()=>{if(owlVoice===u)owlVoice=null};speechSynthesis.speak(u)}catch{}}
+function owlScene(t){
+ const elapsed=owlPrev===null?0:Math.min(.2,Math.max(0,t-owlPrev));owlPrev=t;
+ // Pause the cameo while a prediction or any modal is open. Never take control of the camera.
+ const active=started&&!revealActive&&$('modal').hidden&&$('welcome').hidden;
+ if(!active){owlCaption.hidden=true;stopOwlVoice();bird.visible=!owlPath&&!owlDone;if(!owlPath&&!owlDone){const u=(t*.035)%1;bird.position.set(-15+u*30,6.6+.45*Math.sin(u*12),-8.8+Math.sin(u*3.14)*2);bird.rotation.set(.16,Math.PI/2,0);bird.scale.setScalar(.60);wings[0].rotation.z=.73*Math.sin(t*7);wings[1].rotation.z=-wings[0].rotation.z;}return;}
+ bird.visible=true;
+ if(owlDone){bird.visible=false;owlCaption.hidden=true;return}
+ owlAge+=elapsed;
+ if(!owlPath&&owlAge>=3){
+   // Arrange the approach in the player's actual viewing direction, even after they walk around the tree.
+   const radial=pos.clone().setY(0).normalize(),side=V(radial.z,0,-radial.x),p=(u,z,y)=>side.clone().multiplyScalar(u).addScaledVector(radial,z).setY(y);
+   owlPath={arrival:new T.CatmullRomCurve3([p(-12,-7,4.7),p(-5.4,-5.2,4.2),p(-2.8,-1.7,3.8),p(-2.0,.6,3.1),p(-.95,2.1,2.55)]),leave:new T.CatmullRomCurve3([p(-.95,2.1,2.55),p(.15,2.8,3.05),p(2.9,1.3,4.7),p(8,-4,6.9),p(14,-8,8.0)])};
+ }
+ if(!owlPath){const u=(t*.035)%1;bird.position.set(-15+u*30,6.6+.45*Math.sin(u*12),-8.8+Math.sin(u*3.14)*2);bird.rotation.set(.16,Math.PI/2,0);bird.scale.setScalar(.60);wings[0].rotation.z=.73*Math.sin(t*7);wings[1].rotation.z=-wings[0].rotation.z;return}
+ const a=owlAge-3,approach=4.4,rest=3.0,departure=3.3;
+ bird.scale.setScalar(.88);owlHead.rotation.set(0,0,0);
+ if(a<approach){
+   owlPhase='approach';const u=Math.min(1,a/approach),f=u*u*(3-2*u),curve=owlPath.arrival,v=curve.getTangent(f);
+   bird.position.copy(curve.getPoint(f));bird.rotation.set(-.18,Math.atan2(v.x,v.z),.14*Math.sin(u*7));
+   wings[0].rotation.z=.91*Math.sin(t*13);wings[1].rotation.z=-wings[0].rotation.z;owlCaption.hidden=true;
+ }else if(a<approach+rest){
+   owlPhase='speech';const u=a-approach;
+   bird.position.copy(owlPath.arrival.getPoint(1));bird.position.y+=.035*Math.sin(u*8);bird.rotation.set(-.06,Math.atan2(pos.x-bird.position.x,pos.z-bird.position.z),.10*Math.sin(u*4));
+   owlHead.rotation.z=.12*Math.sin(u*3.7);wings[0].rotation.z=.72+.30*Math.sin(t*12);wings[1].rotation.z=-wings[0].rotation.z;
+   if(!owlSpoken){owlSpoken=true;speakOwl()}
+   camera.updateMatrixWorld();const screen=bird.position.clone().add(V(0,.52,0)).project(camera);
+   owlCaption.style.left=Math.max(16,Math.min(84,50+screen.x*50))+'%';owlCaption.style.top=Math.max(25,Math.min(72,50-screen.y*50))+'%';owlCaption.hidden=false;
+ }else if(a<approach+rest+departure){
+   owlPhase='departure';owlCaption.hidden=true;stopOwlVoice();const u=(a-approach-rest)/departure,curve=owlPath.leave,v=curve.getTangent(u);
+   bird.position.copy(curve.getPoint(u));bird.rotation.set(-.22,Math.atan2(v.x,v.z),-.15*Math.sin(u*4));bird.scale.setScalar(.88-.28*u);
+   wings[0].rotation.z=.88*Math.sin(t*14);wings[1].rotation.z=-wings[0].rotation.z;
+ }else{owlPhase='done';owlDone=true;bird.visible=false;owlCaption.hidden=true;stopOwlVoice()}
+}
 const smoke=[];for(let i=0;i<24;i++){let p=new T.Sprite(new T.SpriteMaterial({map:smokeTex,transparent:true,opacity:.45,depthWrite:false}));cabin.add(p);smoke.push(p)}
 // Use a photographic PBR conifer with individually modeled trunk, branches and needles.
 const loader=new GLTFLoader();let pine;
@@ -94,7 +294,7 @@ function play(which){currentTrack=which;for(let [n,a] of Object.entries(tracks))
 function audioStart(){if(!sound)return null;try{ctx??=new AudioContext();if(ctx.state==='suspended')ctx.resume();if(!windGain){let b=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate),d=b.getChannelData(0),last=0;for(let i=0;i<d.length;i++){last=.985*last+.015*(Math.random()*2-1);d[i]=last*5;}let src=ctx.createBufferSource(),f=ctx.createBiquadFilter();src.buffer=b;src.loop=true;f.type='lowpass';f.frequency.value=350;windGain=ctx.createGain();windGain.gain.value=.028;src.connect(f);f.connect(windGain);windGain.connect(ctx.destination);src.start()}return ctx}catch{return null}}
 function crunch(level=.07){let a=audioStart();if(!a)return;let b=a.createBuffer(1,Math.floor(a.sampleRate*.23),a.sampleRate),d=b.getChannelData(0),last=0;for(let i=0;i<d.length;i++){let p=i/d.length,x=Math.random()*2-1;last=last*.62+x*.38;d[i]=(last*.65+x*.28+(Math.random()<.018?Math.sign(x)*1.6:0))*Math.pow(Math.sin(Math.PI*p),1.5)}let s=a.createBufferSource(),g=a.createGain(),f=a.createBiquadFilter();f.type='highpass';f.frequency.value=430;g.gain.value=level;s.buffer=b;s.connect(f);f.connect(g);g.connect(a.destination);s.start()}
 function chime(){let a=audioStart();if(!a)return;for(let i=0;i<3;i++)for(let [hz,v] of [[725,.04],[1130,.026],[1792,.014],[2530,.007]]){let o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*.24;o.frequency.value=hz*(1+i*.014);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+1.4);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+1.5)}}
-$('sound').onclick=()=>{sound=!sound;if(windGain)windGain.gain.value=sound?.028:0;$('sound').textContent=sound?'♫ Музыка':'🔇 Звук';play(currentTrack)};
+$('sound').onclick=()=>{sound=!sound;if(!sound){stopOwlVoice();stopHareVoice();}if(windGain)windGain.gain.value=sound?.028:0;$('sound').textContent=sound?'♫ Музыка':'🔇 Звук';play(currentTrack)};
 let player='',date=moscowDay(),revealActive=false,opened=false,started=false;
 function hint(s){$('hint').textContent=s}
 function updateDay(){date=moscowDay();$('day').textContent=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long'}).format(new Date(date+'T12:00:00Z'));$('player').textContent=player||'Участник';}
@@ -142,7 +342,7 @@ function frame(ms){if(!qa)requestAnimationFrame(frame);let t=ms/1000,dt=Math.min
  let bt=bellTime?t-bellTime:20;bellG.rotation.z=bt<2.5?Math.sin(bt*13)*.46*Math.exp(-bt*1.05):.008*Math.sin(t);
  for(let b of bulbs){let pulse=.55+.45*Math.sin(t*2.6+b.phase)**2;b.b.visible=lightsOn;b.g.visible=lightsOn;b.g.material.opacity=lightsOn?pulse*.62:0;b.g.scale.setScalar(.13+pulse*.09)}for(let i=0;i<treeLights.length;i++)treeLights[i].intensity=lightsOn?3.4*(.82+.18*Math.sin(t*2+i)**2):0;starGlow.visible=lightsOn;
  for(let l of lanterns){let f=.95+.15*Math.sin(t*13+l.phase)+.06*Math.sin(t*29+l.phase);l.flame.scale.set(.55,1.45*f,.55);l.flame.rotation.z=.10*Math.sin(t*8+l.phase);l.halo.material.opacity=.7*f;l.l.intensity=12*f}
- let birdU=(t*.035)%1;bird.position.set(-15+birdU*30,6.6+.45*Math.sin(birdU*12),-8.8+Math.sin(birdU*3.14)*2);bird.rotation.y=Math.PI/2;wings[0].rotation.z=.73*Math.sin(t*7);wings[1].rotation.z=-wings[0].rotation.z;
+ owlScene(t);hareScene(t);
  for(let i=0;i<smoke.length;i++){let u=(t*.15+i/smoke.length)%1,p=smoke[i];p.position.set(-1.15+u*1.8+Math.sin(u*6+t)*u*.2,4.35+u*3.1,-.35+u*.36);p.scale.setScalar(.30+u*1.05);p.material.opacity=.6*(1-u)}
  if(!revealActive&&starBurst>0){starBurst=Math.max(0,starBurst-dt);for(let i=0;i<starParticles.length;i++){let p=starParticles[i],a=i*2.399+t*.8,r=.4+radiusAt(1.7)*(1+.2*Math.sin(i));p.visible=starBurst>0;p.position.set(Math.sin(a)*r,.8+(i%17)*.22,Math.cos(a)*r);p.material.opacity=Math.min(1,starBurst)*(.45+.5*Math.sin(i+t*4)**2)}}
  heavy=Math.max(0,heavy-dt);let speed=heavy>0?1.9:1;for(let i=0;i<snowCount;i++){let j=i*3;snowPositions[j]+=.13*dt*Math.sin(t*.5+i);snowPositions[j+1]-=snowSpeeds[i]*dt*speed;snowPositions[j+2]+=.04*dt;if(snowPositions[j+1]<-.1){snowPositions[j+1]=14;snowPositions[j]=rnd(-19,19);snowPositions[j+2]=rnd(-19,19)}}snowGeom.attributes.position.needsUpdate=true;
@@ -151,4 +351,4 @@ function frame(ms){if(!qa)requestAnimationFrame(frame);let t=ms/1000,dt=Math.min
 }
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 try{const init=await winterApi('collection');player=init.name;$('name').value=player;$('name').readOnly=true;}catch(e){$('loadtext').textContent=e.message;throw e;}updateDay();updateCamera();$('loading').hidden=true;$('welcome').hidden=false;if(!qa)requestAnimationFrame(frame);
-window.__forest={scene,camera,renderer,hero,variants,lightsOn:()=>lightsOn,position:()=>pos.toArray(),currentPlayer:()=>player,ready:true,draw:(t=performance.now())=>frame(t),simulate:(t)=>{walk(.016,t);reveal(t);updateCamera()},quality};if(qa){quality('low')}
+window.__forest={scene,camera,renderer,hero,variants,lightsOn:()=>lightsOn,position:()=>pos.toArray(),currentPlayer:()=>player,owlState:()=>({phase:owlPhase,age:owlAge,position:bird.position.toArray(),visible:bird.visible,caption:!owlCaption.hidden}),hareState:()=>({visible:hare.visible,elapsed:hareElapsed,done:hareDone,caption:!hareCaption.hidden}),ready:true,draw:(t=performance.now())=>frame(t),simulate:(t)=>{walk(.016,t);reveal(t);updateCamera();owlScene(t);hareScene(t)},quality};if(qa){quality('low')}

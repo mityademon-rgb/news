@@ -37,6 +37,9 @@ async function winterApi(endpoint){const response=await fetch('/tc/api/winter202
  s=s.replace("updateDay();updateCamera();$('loading').hidden=true;$('welcome').hidden=false;$('name').value=player;","try{const init=await winterApi('collection');player=init.name;$('name').value=player;$('name').readOnly=true;}catch(e){$('loadtext').textContent=e.message;throw e;}updateDay();updateCamera();$('loading').hidden=true;$('welcome').hidden=false;")
  # Explicitly disallow the QA query switch on real children's entrypoint.
  s=s.replace("const qa=new URLSearchParams(location.search).has('qa');","const qa=false;")
+ # The production client requests just the participant's awarded text from the API.
+ s=s.replace("import {predictions,KEY,read,moscowDay,persistedIssue} from './fortune.js';", "import {moscowDay} from './fortune.js';")
+ (dest/'predictions.js').write_text('export const predictions = [];\n')
  p.write_text(s)
  print('Approved scene copied; authenticated server fortune and collection attached. Audio included:',with_audio)
 if __name__=='__main__':prepare('../forest3d','winter_2027_game',with_audio=False)

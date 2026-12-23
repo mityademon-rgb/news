@@ -1,5 +1,5 @@
 import {predictions} from './predictions.js';
-export const KEY='timecode:forest3d:v1';
+export const KEY='timecode:forest3d:holiday2027-horoscope-v2';
 export function moscowDay(date=new Date()){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(date)}
 export function read(storage){try{let s=JSON.parse(storage.getItem(KEY)||'{}');return {users:s.users||{},days:s.days||{}}}catch{return {users:{},days:{}}}}
 export function issue(state,participant,day,random=Math.random){
