@@ -1,0 +1,33 @@
+name: TIMECODE winter 2027 — read-only status
+# Check 2026-12-24; no staged or production changes.
+on:
+  push:
+    branches: [feature/timecode-holiday-2027]
+    paths: ['.github/workflows/timecode-winter-2027-status.yml']
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Documentation guard
+        run: |
+          bash scripts/check-project-documentation.sh HEAD~1 HEAD
+          git diff --check HEAD~1 HEAD
+      - name: Read only timer and ordinary bot health
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          install -d -m700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          unset BOOM_SSH_KEY
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'date -u; systemctl show timecode-winter2027-install.timer -p ActiveState -p SubState -p NextElapseUSecRealtime; systemctl list-timers timecode-winter2027-install.timer --all --no-pager; systemctl show timecode-bot.service -p ActiveState -p SubState -p ExecMainStartTimestamp; test -d /root/timecode-winter2027-transfer/package && echo staged-package-present; curl -fsS --max-time 10 http://127.0.0.1:8097/health'
+          echo 'READ ONLY. No installation, staging, restart, database changes or messages.'
