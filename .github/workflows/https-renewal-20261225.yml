@@ -1,0 +1,26 @@
+name: Renew public HTTPS certificates
+on:
+  push:
+    branches: ['ops/https-renewal-20261225']
+    paths: ['.github/workflows/https-renewal-20261225.yml']
+permissions:
+  contents: read
+jobs:
+  renew:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - name: Renew existing public certificates
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          install -d -m700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/server
+          unset BOOM_SSH_KEY
+          printf '%s\n' '217.149.24.242 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICfMHtckUbIAzOiEZUpVpedyXex3cY3LW2QvSvBzM8Vl' > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/server -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 root@217.149.24.242 'test "$(hostname -s)" = ams-1-vm-1v41 && test -f /srv/1tour-go/promo-pack-2027.html && nginx -t >/dev/null 2>&1 && certbot renew --cert-name go.1tourtv.ru --noninteractive >/root/https-go-renew-20261225.log 2>&1 && nginx -t >/dev/null 2>&1 && systemctl reload nginx && openssl x509 -in /etc/letsencrypt/live/go.1tourtv.ru/fullchain.pem -noout -dates'
+          echo 'go certificate renewed; nginx reloaded.'
+          ssh -i ~/.ssh/server -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 root@217.149.24.242 'test "$(hostname -s)" = ams-1-vm-1v41 && certbot renew --cert-name sale.1tourtv.ru --noninteractive >/root/https-sale-renew-20261225.log 2>&1 && openssl x509 -in /etc/letsencrypt/live/sale.1tourtv.ru/fullchain.pem -noout -dates'
+          ssh -i ~/.ssh/server -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 root@217.149.24.242 'test "$(hostname -s)" = ams-1-vm-1v41 && certbot renew --cert-name boom-kadr.217-149-24-234.nip.io --noninteractive >/root/https-boom-renew-20261225.log 2>&1 && nginx -t >/dev/null 2>&1 && systemctl reload nginx && openssl x509 -in /etc/letsencrypt/live/boom-kadr.217-149-24-234.nip.io/fullchain.pem -noout -dates'
