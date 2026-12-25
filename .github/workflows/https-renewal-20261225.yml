@@ -1,4 +1,4 @@
-name: Renew public HTTPS certificates
+name: Renew PROMO PACK HTTPS now
 on:
   push:
     branches: ['ops/https-renewal-20261225']
@@ -8,9 +8,9 @@ permissions:
 jobs:
   renew:
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    timeout-minutes: 5
     steps:
-      - name: Renew existing public certificates
+      - name: Complete only the active authorized certificate renewal
         env:
           BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
         run: |
@@ -20,7 +20,32 @@ jobs:
           printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/server
           unset BOOM_SSH_KEY
           printf '%s\n' '217.149.24.242 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICfMHtckUbIAzOiEZUpVpedyXex3cY3LW2QvSvBzM8Vl' > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/server -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 root@217.149.24.242 'test "$(hostname -s)" = ams-1-vm-1v41 && test -f /srv/1tour-go/promo-pack-2027.html && nginx -t >/dev/null 2>&1 && certbot renew --cert-name go.1tourtv.ru --noninteractive >/root/https-go-renew-20261225.log 2>&1 && nginx -t >/dev/null 2>&1 && systemctl reload nginx && openssl x509 -in /etc/letsencrypt/live/go.1tourtv.ru/fullchain.pem -noout -dates'
-          echo 'go certificate renewed; nginx reloaded.'
-          ssh -i ~/.ssh/server -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 root@217.149.24.242 'test "$(hostname -s)" = ams-1-vm-1v41 && certbot renew --cert-name sale.1tourtv.ru --noninteractive >/root/https-sale-renew-20261225.log 2>&1 && openssl x509 -in /etc/letsencrypt/live/sale.1tourtv.ru/fullchain.pem -noout -dates'
-          ssh -i ~/.ssh/server -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 root@217.149.24.242 'test "$(hostname -s)" = ams-1-vm-1v41 && certbot renew --cert-name boom-kadr.217-149-24-234.nip.io --noninteractive >/root/https-boom-renew-20261225.log 2>&1 && nginx -t >/dev/null 2>&1 && systemctl reload nginx && openssl x509 -in /etc/letsencrypt/live/boom-kadr.217-149-24-234.nip.io/fullchain.pem -noout -dates'
+          ssh -i ~/.ssh/server -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 root@217.149.24.242 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          test "$(hostname -s)" = ams-1-vm-1v41
+          test -f /srv/1tour-go/promo-pack-2027.html
+          if openssl x509 -in /etc/letsencrypt/live/go.1tourtv.ru/fullchain.pem -checkend 3600 -noout >/dev/null 2>&1; then
+            echo "Certificate already valid"; exit 0
+          fi
+          pid=1642153
+          if test -r "/proc/$pid/cmdline"; then
+            cmd="$(tr '\000' ' ' < "/proc/$pid/cmdline")"
+            elapsed="$(ps -p "$pid" -o etimes= | tr -d ' ')"
+            wchan="$(cat "/proc/$pid/wchan")"
+            test "$cmd" = '/usr/bin/python3 /usr/bin/certbot renew --cert-name go.1tourtv.ru --noninteractive '
+            case "$wchan" in *sleep*|*timer*) ;; *) echo "Existing renewal no longer asleep; not interrupting"; exit 0;; esac
+            test "$elapsed" -lt 340
+            tail -n 1 /var/log/letsencrypt/letsencrypt.log | grep -q 'Non-interactive renewal: random delay'
+            kill -TERM "$pid"
+            for n in 1 2 3 4 5; do
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if kill -0 "$pid" 2>/dev/null; then echo "Previous process still present; no concurrent certbot"; exit 0; fi
+          fi
+          nginx -t >/dev/null 2>&1
+          certbot renew --cert-name go.1tourtv.ru --noninteractive --no-random-sleep-on-renew >/root/https-go-renew-now-20261225.log 2>&1
+          nginx -t >/dev/null 2>&1
+          systemctl reload nginx
+          openssl x509 -in /etc/letsencrypt/live/go.1tourtv.ru/fullchain.pem -noout -dates
+          REMOTE
