@@ -2,16 +2,18 @@ import * as T from 'three';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {moscowDay} from './fortune.js';
 const $=id=>document.getElementById(id);
-const auth=new URLSearchParams(location.hash.slice(1)).get('w')||sessionStorage.getItem('tc:winter2027:token')||'';
-if(auth){sessionStorage.setItem('tc:winter2027:token',auth);history.replaceState(null,'',location.pathname)}
-async function winterApi(endpoint){const response=await fetch('/tc/api/winter2027/'+endpoint,{method:'POST',headers:{Authorization:'Winter '+auth,'Content-Type':'application/json'},body:'{}',cache:'no-store'});const d=await response.json();if(!response.ok)throw Error(d.error||'Не удалось открыть игру');return d;}
+const mobileForest=matchMedia('(pointer:coarse)').matches||innerWidth<700;
+let savedToken='';try{savedToken=sessionStorage.getItem('tc:winter2027:token')||''}catch{}
+const auth=new URLSearchParams(location.hash.slice(1)).get('w')||savedToken;
+if(auth){try{sessionStorage.setItem('tc:winter2027:token',auth);if(!mobileForest)history.replaceState(null,'',location.pathname)}catch{}}
+async function winterApi(endpoint){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);try{const response=await fetch('/tc/api/winter2027/'+endpoint,{method:'POST',headers:{Authorization:'Winter '+auth,'Content-Type':'application/json'},body:'{}',cache:'no-store',signal:controller.signal});const d=await response.json();if(!response.ok)throw Error(d.error||'Не удалось открыть игру');return d;}finally{clearTimeout(timer)}}
 
 const rng=(()=>{let s=82737;return()=>((s=(s*1664525+1013904223)>>>0)/4294967296)})();
 const rnd=(a,b)=>a+(b-a)*rng(),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),tau=Math.PI*2;
 let renderer;
 try{renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}catch(e){$('loadtext').textContent='Для игры нужен браузер с поддержкой WebGL 2.';throw e}
 document.body.prepend(renderer.domElement);
-renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.97;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,mobileForest?.8:1.5));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.97;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,innerWidth/innerHeight,.08,100);
 scene.fog=new T.FogExp2(0x344961,.045);
 const sky=new T.Mesh(new T.SphereGeometry(78,48,32),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new T.Color('#030b1a')},bottom:{value:new T.Color('#21334c')}},vertexShader:'varying vec3 p; void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 p; uniform vec3 top,bottom; void main(){float h=pow(max(normalize(p).y,0.),.65);gl_FragColor=vec4(mix(bottom,top,h),1.);\n#include <colorspace_fragment>\n}'}));scene.add(sky);
@@ -351,10 +353,14 @@ function owlScene(t){
 }
 const smoke=[];for(let i=0;i<24;i++){let p=new T.Sprite(new T.SpriteMaterial({map:smokeTex,transparent:true,opacity:.45,depthWrite:false}));cabin.add(p);smoke.push(p)}
 // Use a photographic PBR conifer with individually modeled trunk, branches and needles.
-const loader=new GLTFLoader();let pine;
-try{pine=(await loader.loadAsync('assets/pine/hero.gltf')).scene}catch(e){$('loadtext').textContent='Не загрузилась модель ели: '+e.message;throw e}
-let variants=pine.children.filter(n=>n.children.length||n.isMesh);if(!variants.length)throw Error('Missing pine model');
-const lod=(await loader.loadAsync('assets/pine/lod.gltf')).scene.children.filter(n=>n.children.length||n.isMesh);
+const loader=new GLTFLoader();let pine,lod;
+$('loadtext').textContent='Загружаем заснеженные ёлки…';
+try{
+ if(mobileForest){pine=(await loader.loadAsync('assets/pine/lod.gltf')).scene;lod=pine.children.filter(n=>n.children.length||n.isMesh)}
+ else{const [heroModel,lodModel]=await Promise.all([loader.loadAsync('assets/pine/hero.gltf'),loader.loadAsync('assets/pine/lod.gltf')]);pine=heroModel.scene;lod=lodModel.scene.children.filter(n=>n.children.length||n.isMesh)}
+}catch(e){$('loadtext').textContent='Не загрузилась модель ели: '+e.message;throw e}
+let variants=pine.children.filter(n=>n.children.length||n.isMesh);if(!variants.length||!lod.length)throw Error('Missing pine model');
+$('loadtext').textContent='Зажигаем огни на ёлке…';
 const deformation={time:{value:0},impulse:{value:0},center:{value:V(0,.6,.3)}};
 function snowCoat(m,hero=false){const c=m.clone();c.side=T.DoubleSide;c.roughness=.85;c.onBeforeCompile=shader=>{shader.uniforms.treeTime=deformation.time;shader.uniforms.treeImpulse=hero?deformation.impulse:{value:0};shader.uniforms.treeCenter=deformation.center;
 shader.vertexShader='varying float snowUp; uniform float treeTime; uniform float treeImpulse; uniform vec3 treeCenter;\n'+shader.vertexShader;
@@ -407,8 +413,10 @@ const snowCount=1800,snowPositions=new Float32Array(snowCount*3),snowSpeeds=new 
 const fallN=220,fallPos=new Float32Array(fallN*3),fallVel=new Float32Array(fallN*3);let fallTimer=0,shakeTime=0,bellTime=0,heavy=0;const fallingGeom=new T.BufferGeometry();fallingGeom.setAttribute('position',new T.BufferAttribute(fallPos,3));const falling=new T.Points(fallingGeom,new T.PointsMaterial({color:0xffffff,size:.09,map:flakeTex,transparent:true,depthWrite:false}));falling.visible=false;scene.add(falling);
 function shake(){if(revealActive)return;shakeTime=performance.now()/1000;let dir=camera.position.clone().setY(0).normalize(),y=2.25;deformation.center.value.set(dir.x*.26,y/heroScale,dir.z*.26);for(let i=0;i<fallN;i++){fallPos.set([dir.x*.95+rnd(-.6,.6),y+rnd(-.35,.65),dir.z*.95+rnd(-.6,.6)],i*3);fallVel.set([rnd(-.3,.3),rnd(-.2,.2),rnd(-.3,.3)],i*3)}fallTimer=2.4;falling.visible=true;crunch(.08);hint('С ветки осыпался снег.')}
 function ring(){bellTime=performance.now()/1000;chime();hint('Слышишь? Колокольчики!')}
-async function protectedTrack(name){const r=await fetch('assets/'+name+'.mp3',{headers:{Authorization:'Winter '+auth},cache:'no-store'});if(!r.ok)throw Error('Музыка недоступна');return new Audio(URL.createObjectURL(await r.blob()))} const [ambientTrack,walkTrack,revealTrack]=await Promise.all(['ambient','walk','reveal'].map(protectedTrack));const tracks={ambient:ambientTrack,walk:walkTrack,reveal:revealTrack};tracks.ambient.loop=true;tracks.walk.loop=true;tracks.ambient.volume=.27;tracks.walk.volume=.42;tracks.reveal.volume=.54;let sound=true,currentTrack='ambient',ctx=null,windGain=null;
-function play(which){currentTrack=which;for(let [n,a] of Object.entries(tracks))if(n!==which||!sound)a.pause();if(sound){let a=tracks[which];if(a.paused){if(which!=='ambient')a.currentTime=0;a.play().catch(()=>{})}}}
+const tracks={},trackRequests={},volume={ambient:.27,walk:.42,reveal:.54};let sound=true,currentTrack='ambient',ctx=null,windGain=null;
+async function protectedTrack(name){const c=new AbortController(),timer=setTimeout(()=>c.abort(),25000);try{const r=await fetch('assets/'+name+'.mp3',{headers:{Authorization:'Winter '+auth},cache:'no-store',signal:c.signal});if(!r.ok)throw Error('Музыка недоступна');const a=new Audio(URL.createObjectURL(await r.blob()));a.loop=name!=='reveal';a.volume=volume[name];return a}finally{clearTimeout(timer)}}
+function loadTrack(name){if(tracks[name])return Promise.resolve(tracks[name]);if(!trackRequests[name])trackRequests[name]=protectedTrack(name).then(a=>{tracks[name]=a;return a}).catch(()=>null).finally(()=>{delete trackRequests[name]});return trackRequests[name]}
+function play(which){currentTrack=which;for(let [n,a] of Object.entries(tracks))if(n!==which||!sound)a.pause();if(!sound)return;loadTrack(which).then(a=>{if(a&&sound&&currentTrack===which&&a.paused){if(which!=='ambient')a.currentTime=0;a.play().catch(()=>{})}})}
 function audioStart(){if(!sound)return null;try{ctx??=new AudioContext();if(ctx.state==='suspended')ctx.resume();if(!windGain){let b=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate),d=b.getChannelData(0),last=0;for(let i=0;i<d.length;i++){last=.985*last+.015*(Math.random()*2-1);d[i]=last*5;}let src=ctx.createBufferSource(),f=ctx.createBiquadFilter();src.buffer=b;src.loop=true;f.type='lowpass';f.frequency.value=350;windGain=ctx.createGain();windGain.gain.value=.028;src.connect(f);f.connect(windGain);windGain.connect(ctx.destination);src.start()}return ctx}catch{return null}}
 function crunch(level=.07){let a=audioStart();if(!a)return;let b=a.createBuffer(1,Math.floor(a.sampleRate*.23),a.sampleRate),d=b.getChannelData(0),last=0;for(let i=0;i<d.length;i++){let p=i/d.length,x=Math.random()*2-1;last=last*.62+x*.38;d[i]=(last*.65+x*.28+(Math.random()<.018?Math.sign(x)*1.6:0))*Math.pow(Math.sin(Math.PI*p),1.5)}let s=a.createBufferSource(),g=a.createGain(),f=a.createBiquadFilter();f.type='highpass';f.frequency.value=430;g.gain.value=level;s.buffer=b;s.connect(f);f.connect(g);g.connect(a.destination);s.start()}
 function chime(){let a=audioStart();if(!a)return;for(let i=0;i<3;i++)for(let [hz,v] of [[725,.04],[1130,.026],[1792,.014],[2530,.007]]){let o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*.24;o.frequency.value=hz*(1+i*.014);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+1.4);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+1.5)}}
@@ -468,5 +476,5 @@ function frame(ms){if(!qa)requestAnimationFrame(frame);let t=ms/1000,dt=Math.min
  renderer.render(scene,camera);
 }
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
-try{const init=await winterApi('collection');player=init.name;$('name').value=player;$('name').readOnly=true;}catch(e){$('loadtext').textContent=e.message;throw e;}updateDay();updateCamera();$('loading').hidden=true;$('welcome').hidden=false;if(!qa)requestAnimationFrame(frame);
+$('loadtext').textContent='Проверяем вход в лес…';try{const init=await winterApi('collection');player=init.name;$('name').value=player;$('name').readOnly=true;}catch(e){$('loadtext').textContent=e.message;throw e;}updateDay();updateCamera();$('loading').hidden=true;$('welcome').hidden=false;if(!qa)requestAnimationFrame(frame);
 window.__forest={scene,camera,renderer,hero,variants,lightsOn:()=>lightsOn,position:()=>pos.toArray(),currentPlayer:()=>player,owlState:()=>({phase:owlPhase,age:owlAge,position:bird.position.toArray(),visible:bird.visible,caption:!owlCaption.hidden}),hareState:()=>({visible:hare.visible,elapsed:hareElapsed,done:hareDone,caption:!hareCaption.hidden}),ready:true,draw:(t=performance.now())=>frame(t),simulate:(t)=>{walk(.016,t);reveal(t);updateCamera();owlScene(t);hareScene(t)},quality};if(qa){quality('low')}

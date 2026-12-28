@@ -135,9 +135,13 @@ def _morning_launch(c,day,now):
  group=S.get('GROUP')
  targets=list(dict.fromkeys(_users(c)+list(S.get('ADMINS',[]))))
  for uid in targets:
+  core.queue(c,day,'morning:photo-launch-art',uid,'',kind='art',asset=_art(day,'photo_hunt'),priority=10)
+  core.queue(c,day,'morning:tree-launch-art',uid,'',kind='art',asset=f'morning-{(i+1)%6}.jpg',priority=11)
   core.queue(c,day,'morning:photo-launch',uid,photo,priority=12)
   core.queue(c,day,'morning:tree-launch',uid,tree,_game_button(uid,now),priority=13)
  if group and group not in targets:
+  core.queue(c,day,'morning:photo-launch-group-art',group,'',kind='art',asset=_art(day,'photo_hunt'),priority=10)
+  core.queue(c,day,'morning:tree-launch-group-art',group,'',kind='art',asset=f'morning-{(i+1)%6}.jpg',priority=11)
   core.queue(c,day,'morning:photo-launch-group',group,photo,priority=12)
   core.queue(c,day,'morning:tree-launch-group',group,tree.replace('Нажми кнопку ниже!','Открывай личный чат с ботом ТАЙМКОД.'),priority=13)
 def _announcement_copies(c,day,slot,now):
