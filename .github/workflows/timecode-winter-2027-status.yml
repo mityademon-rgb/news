@@ -80,5 +80,30 @@ jobs:
                       with urllib.request.urlopen(base+op,timeout=10) as req: j=json.load(req); print('tg',op,'ok',j.get('ok'),'webhook_set',bool(j.get('result',{}).get('url')),'pending',j.get('result',{}).get('pending_update_count'))
               except Exception as e: print('tg transport error',type(e).__name__)
           else: print('tg token variable not found')
+          print('runtime group configuration keys:',[k.decode(errors='replace') for k in envmap if b'GROUP' in k or b'CHAT' in k])
+          for fn in ['server.py','creative_digest.py','notification_delivery.py','teacher_mode.py','max_transport.py','winter2027/winter_mode.py']:
+              pth=root/fn
+              if not pth.is_file():continue
+              src=pth.read_text();lines=src.splitlines();tree=ast.parse(src)
+              print('group and independent worker anchors',fn)
+              for n in ast.walk(tree):
+                  if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and (n.name in ['_audience','_job','install','_is_max','internal_id','teacher_daily_enabled','group_chats','_group_chats','groups','_groups','_worker','worker','run_slot','_run_job','_queue_job','_retry_jobs','_retry','_tick','_loop','_recipients','_targets','_audience_ids','_digest','_ordinary_tick','_poll','_run','_eligible'] or any(t in n.name for t in ['worker','scheduler','catchup','catch_up','retry_job','group_chat','digest_loop'])):
+                      if n.end_lineno-n.lineno<170: print('\u000a'.join(lines[n.lineno-1:n.end_lineno]))
+              print('anchor lines',[(i+1,x.strip()) for i,x in enumerate(lines) if any(k in x for k in ['GROUPS','GROUP_IDS','MAX_GROUP','group_chat','group_targets','GROUP_CHAT','Thread(target=','threading.Thread','digest-am','teacher_daily_enabled']) and not x.strip().startswith('#')][:80])
+          print('platform aggregates')
+          from collections import Counter
+          maxids={str(r[0]) for r in db.execute("SELECT user_id FROM messenger_identities WHERE platform='max'")}
+          def plat(chat):
+              try: q=json.loads(chat)
+              except Exception: return 'other'
+              if str(q) in maxids:return 'max'
+              if isinstance(q,int) and q<0:return 'telegram_group_or_max_group'
+              return 'telegram'
+          print('winter platform',dict(Counter((plat(c),k,s) for c,k,s in db.execute('SELECT chat,key,state FROM winter_2027_outbox WHERE day=?',(day,)))))
+          print('ordinary platform',dict(Counter((plat(c),d) for c,d in db.execute('SELECT chat,delivered FROM notification_outbox WHERE day=?',(day,)))))
+          print('user platforms',dict(Counter('max' if str(i) in maxids else 'telegram' for i, in db.execute("SELECT id FROM users WHERE enabled=1 AND role!='admin'"))))
+          for t in sorted(tables):
+              if 'group' in t or 'chat' in t and 'dialog' not in t:print('group table',t,[(r[1],r[2]) for r in db.execute('PRAGMA table_info('+t+')')])
+          print('timers',subprocess.check_output(['systemctl','list-timers','--all','--no-pager'],text=True).splitlines()[:40])
           PY
           echo 'READ ONLY. No installation, staging, restart, database changes or messages.'

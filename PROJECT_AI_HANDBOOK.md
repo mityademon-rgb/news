@@ -1289,3 +1289,5 @@ Secure winter package: encrypted CMS parts only; plaintext SHA d9f116d118e042123
 
 ### 28.12.2026 — Диагностика доставки каникул
 Владелец подтвердил праздничную плашку в MAX, лишний обычный утренний выпуск и отсутствие Telegram. Read-only workflow расширен: проверка текущего scheduler/wrappers, агрегатов очередей, Telegram getMe/getWebhookInfo без токенов. Никаких изменений runtime, тестовых сообщений или повторов.
+
+10:18 — holiday 18 sent, 6 unreachable, ordinary digest-am recorded; further read-only check group routing and external worker.
