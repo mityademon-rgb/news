@@ -1285,3 +1285,7 @@ Final owner feedback: all art approved; launch day starts the hunt; unique morni
 Private staging transfer: expiring RSA recipient for encrypted owner-supplied media. Only public certificate appears in CI log; no runtime change. Private key stays in root-only folder, must be removed after successful stage. No public recording bytes and no children messages.
 
 Secure winter package: encrypted CMS parts only; plaintext SHA d9f116d118e0421233652f86028e49d052a62ed4da0be5fbb4788e5fb5f46ccd. Decrypt and validate root-only on existing bot host, run offline tests and read-only live check, prepare calendar one-shot 27 Dec 23:50 MSK; date gate begins 28 Dec and automatically ends 10 Jan. No restart or children's messages during staging. Timer only installed after all checks; do not claim installed until successful workflow run and verified timer. If owner changes instructions, cancel timecode-winter2027-install.timer before activation. Receiving key deleted after transfer; encrypted public branch cannot expose private audio.
+
+
+### 28.12.2026 — Диагностика доставки каникул
+Владелец подтвердил праздничную плашку в MAX, лишний обычный утренний выпуск и отсутствие Telegram. Read-only workflow расширен: проверка текущего scheduler/wrappers, агрегатов очередей, Telegram getMe/getWebhookInfo без токенов. Никаких изменений runtime, тестовых сообщений или повторов.
