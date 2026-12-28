@@ -1,0 +1,48 @@
+name: TIMECODE forest mobile staging — optimized renderer
+on:
+  push:
+    branches: [feature/timecode-holiday-2027]
+    paths: ['.github/workflows/timecode-winter-2027-mobile-test-2.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Documentation and JS check
+        run: |
+          bash scripts/check-project-documentation.sh HEAD~1 HEAD
+          git diff --check HEAD~1 HEAD
+          node --check --input-type=module < scripts/timecode-holiday-2027/game_source/game-mobile-test-2.js
+          node --check scripts/timecode-holiday-2027/test-mobile-preview-2.cjs
+      - name: Add isolated preview files only
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          install -d -m700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          unset BOOM_SSH_KEY
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'test -f /opt/timecode-bot/timecode-bot/winter2027/winter_2027_game/index.html && test ! -e /opt/timecode-bot/timecode-bot/winter2027/winter_2027_game/mobile-test-2.html && test ! -e /opt/timecode-bot/timecode-bot/winter2027/winter_2027_game/game-mobile-test-2.js && grep -q "game.js?v=20261228-restore" /opt/timecode-bot/timecode-bot/winter2027/winter_2027_game/index.html'
+          scp -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 scripts/timecode-holiday-2027/game_source/{mobile-test-2.html,game-mobile-test-2.js} root@217.149.24.242:/opt/timecode-bot/timecode-bot/winter2027/winter_2027_game/
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'chmod 644 /opt/timecode-bot/timecode-bot/winter2027/winter_2027_game/{mobile-test-2.html,game-mobile-test-2.js}; systemctl is-active timecode-bot.service'
+          curl -fsS --max-time 15 -o /dev/null -w 'preview_http=%{http_code}\n' https://timecode-lab.ru/tc/holiday/mobile-test-2.html
+          curl -fsS --max-time 15 https://timecode-lab.ru/tc/holiday/ | grep -q 'game.js?v=20261228-restore'
+          echo 'Preview isolated. Production original unchanged.'
+      - name: Test real browser on phone and desktop viewports without user token or messages
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npm install --no-audit --no-fund --no-save playwright
+          npx playwright install --with-deps webkit
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then npx playwright install --with-deps chromium; fi
+          cp "$GITHUB_WORKSPACE/scripts/timecode-holiday-2027/test-mobile-preview-2.cjs" .
+          node test-mobile-preview-2.cjs

@@ -1207,3 +1207,6 @@ Mitya confirmed desktop original works again and authorized separate phone test.
 
 ## 2026-12-28 — WebKit staging browser QA
 Chromium test of isolated preview succeeded at 390×664 and 1280×800: canvas/hero ready and enter action succeeded without JS errors. Additional read-only WebKit/iPhone viewport QA to identify Safari-specific failure. No production modification, no tokens or real predictions or messages.
+
+## 2026-12-28 — isolated mobile renderer experiment
+WebKit iPhone emulation reached ready (hero loaded, no JS error), but welcome click timed out after actual rendering began; physical phone intermittently hangs on spinner/black. Experiment 2 only: full detailed main tree and ornaments unchanged; distant repeated meshes on phones use shared InstancedMesh groups with same positions/materials (less draw-call overhead); defer mobile animation until user enters, limit frame rate ~24 fps; no auth token or real prediction calls in test; desktop original not modified. Separate preview path mobile-test-2.html, verify WebKit and Chromium first actual render and click. No new bot sends, DB writes or restart.
