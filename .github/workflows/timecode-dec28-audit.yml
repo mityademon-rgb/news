@@ -40,16 +40,18 @@ jobs:
           print('\n'.join(x for x in run('systemctl','list-timers','--all','--no-pager').splitlines() if 'timecode' in x))
           print(run('systemctl','list-units','--all','--no-pager','timecode*')[:1400])
           root=pathlib.Path('/opt/timecode-bot/timecode-bot')
-          for p in [root/'PROJECT_AI_HANDBOOK.md',*root.glob('*.py')]:
-              s=p.read_text(errors='replace')
-              if not re.search('holiday|new_year|newyear|winter|2026-12-28|каникул',s,re.I):continue
+          for p in (root/'winter2027').glob('*.py'):
               print(p.name)
+              s=p.read_text()
               for l in s.splitlines():
-                  if re.search('secret|token|key=|passw|https:|@|[0-9]{7}',l,re.I):continue
-                  if re.search('holiday|new_year|newyear|winter|2026-12-28|каникул',l,re.I) and (p.suffix=='.md' or p.name=='server.py') or re.search('^def |now.hour|now.minute|strftime.*%H|\\b0?\\d:\\d\\d\\b',l) and re.search('holiday|new_year|newyear|winter',p.name,re.I):print(l[:180])
-          print(collect("select slot from sent where day='2026-12-28'"))
-          print(collect('pragma table_info(notification_outbox)'))
-          print(collect("select delivered,count(*) n from notification_outbox where day='2026-12-28' group by delivered"))
-          print([n for n in names if re.search('winter|holiday|newyear|new_year',n)])
-          print(collections.Counter(re.findall(r'\b\w+(?:Error|Exception)\b',run('journalctl','-u','timecode-bot','--since','2026-12-27 21:00','--no-pager'))))
+                  if re.search('secret|token|password|https:|@|[0-9]{7}',l,re.I):continue
+                  if re.search('^def |hour|minute|\\d:\\d\\d|\\d{1,2}\\s*\\*\\s*60|2026-12-28|2027-01-1|\\b[4-9]\\d\\d\\b|strftime|SCHEDULE',l):print(l[:190])
+          for n in sorted(names):
+              if not n.startswith('winter_2027'):continue
+              cols=[x[1] for x in db.execute('pragma table_info('+n+')')]
+              print(n,cols,db.execute('select count(*) from '+n).fetchone()[0])
+              fields=[c for c in cols if c in ('day','slot','status','platform','delivered','attempts','period','kind','state','stage')]
+              if fields:
+                  f=','.join(fields)
+                  print(collect('select '+f+',count(*) n from '+n+' group by '+f+' limit 25'))
           PY
