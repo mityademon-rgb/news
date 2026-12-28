@@ -1,0 +1,49 @@
+name: TIMECODE static daily prediction card
+on:
+  push:
+    branches: [feature/timecode-holiday-2027]
+    paths: ['.github/workflows/timecode-winter-2027-prediction-card.yml']
+permissions:
+  contents: read
+jobs:
+  card:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate HTML and client script before deploy
+        run: |
+          bash scripts/check-project-documentation.sh HEAD~1 HEAD
+          git diff --check HEAD~1 HEAD
+          python3 -c 'import re,pathlib; p=pathlib.Path("scripts/timecode-holiday-2027/game_source/index.html"); s=p.read_text(); assert "<canvas" not in s and "game.js" not in s; pathlib.Path("/tmp/qa-card-script.js").write_text(re.search(r"<script>(.*?)</script>",s,re.S).group(1))'
+          node --check /tmp/qa-card-script.js
+          node --check scripts/timecode-holiday-2027/test-prediction-card.cjs
+      - name: Approved static card replacement — no bot restart
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          install -d -m700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          unset BOOM_SSH_KEY
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts 2>/dev/null
+          scp -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 scripts/timecode-holiday-2027/game_source/index.html root@217.149.24.242:/tmp/timecode-prediction-card-20261228.html
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'python3 -' < scripts/timecode-holiday-2027/deploy-prediction-card.py
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'systemctl is-active timecode-bot.service; curl -fsS --max-time 10 http://127.0.0.1:8097/health; echo'
+          curl -fsS --max-time 10 https://timecode-lab.ru/tc/holiday/ | grep -q 'Предсказание дня'
+          curl -fsS --max-time 10 -o /dev/null -w 'card_img_http=%{http_code} bytes=%{size_download}\n' https://timecode-lab.ru/tc/holiday/art/morning-1.jpg
+          curl -fsS --max-time 10 -o /dev/null -w 'card_html_http=%{http_code} bytes=%{size_download}\n' https://timecode-lab.ru/tc/holiday/
+      - name: Real browser test with mocked prediction API only
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npm install --no-audit --no-fund --no-save playwright
+          npx playwright install --with-deps webkit
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then npx playwright install --with-deps chromium; fi
+          cp "$GITHUB_WORKSPACE/scripts/timecode-holiday-2027/test-prediction-card.cjs" .
+          node test-prediction-card.cjs

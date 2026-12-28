@@ -1,9 +1,52 @@
-<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Лес предсказаний · TIMECODE</title><style>
-*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;background:#0c1a28;color:#fff4d6;font-family:system-ui,-apple-system,Segoe UI,sans-serif}canvas{width:100%;height:100%;display:block;touch-action:none}#hud{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;padding:max(17px,env(safe-area-inset-top)) 20px max(14px,env(safe-area-inset-bottom))}header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}h1{font-family:Georgia,serif;font-weight:400;font-size:clamp(23px,4vw,36px);margin:4px 0;letter-spacing:-.03em;text-shadow:0 2px 12px #000}.caption{font-size:10px;letter-spacing:.18em;color:#e8c78b;text-transform:uppercase}.sub{color:#d8e6eb;font-size:12px;text-shadow:0 1px 5px #000}.row{display:flex;flex-wrap:wrap;gap:7px;align-items:center;justify-content:center;pointer-events:auto}.right{display:grid;gap:7px;justify-items:end;pointer-events:auto}button,select,input{font:inherit;color:#fff6e2;border:1px solid #d5b47466;background:#0d1d2bc9;border-radius:12px;padding:9px 13px;transition:background .2s;cursor:pointer;min-height:42px}button:hover,button:focus-visible{background:#324455;outline:1px solid #f1d194}button:disabled{opacity:.42;cursor:default}#fortune{background:linear-gradient(135deg,#d4ad67,#865929);border-color:#ffe8b3;color:#170e08;font-weight:700;box-shadow:0 5px 35px #d4ad6750;min-width:190px}#hint{text-align:center;text-shadow:0 2px 5px #000;font-size:13px;margin:0 0 9px;color:#ffefcd}.controls{align-self:center;max-width:760px;padding:15px 6px 0;background:linear-gradient(0deg,#07121c8c,transparent);border-radius:24px}.row+.row{margin-top:7px}.tiny{font-size:11px;color:#d7dfdc}.popup{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#08121b9e;backdrop-filter:blur(8px);z-index:10;padding:18px}.popup[hidden]{display:none}.paper{width:min(440px,100%);max-height:85vh;overflow:auto;background:linear-gradient(150deg,#1d3448,#102333);border:1px solid #d9b67777;box-shadow:0 20px 70px #0008;padding:26px;border-radius:22px;text-align:center}.paper h2{font:30px Georgia,serif;color:#f9dc9f;margin:10px 0}.paper p{font-size:17px;line-height:1.55}.paper label{display:block;color:#bbc9d0;font-size:13px}.paper input{width:100%;margin:10px 0}.paper button{margin:5px}.paper ul{text-align:left;line-height:1.5}.gold{color:#ffe0a2}.center-sign{font:34px Georgia,serif;color:#ffe5a7}.loading{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at center,#1d3447,#07121d);z-index:15;text-align:center}.loading[hidden]{display:none}.loading strong{display:block;font:32px Georgia,serif;margin:12px}.loading small{color:#abc}.spinner{width:35px;height:35px;border:2px solid #d1b87b4d;border-top-color:#f8e0a5;border-radius:50%;margin:auto;animation:rotate 1s linear infinite}@keyframes rotate{to{transform:rotate(360deg)}}@media(max-width:600px){#hud{padding:10px 9px 10px}.right button,.right select{font-size:11px;min-height:34px;padding:6px 9px}.row button{font-size:12px;padding:8px 10px;min-height:39px}.controls{width:100%;padding:10px 0 0}.caption{font-size:9px}.sub{font-size:11px}.row{gap:4px}.row+.row{margin-top:4px}h1{font-size:23px}.paper{padding:19px}}
-</style><script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script></head><body>
-<div id="loading" class="loading"><div><div class="spinner"></div><strong>Лес предсказаний</strong><small id="loadtext">Зажигаем огни в зимнем лесу…</small></div></div>
-<div id="hud"><header><div><div class="caption">TIMECODE · Зимние каникулы</div><h1>Лес предсказаний</h1><div id="day" class="sub"></div></div><div class="right"><button id="player">Участник</button><button id="sound">♫ Музыка</button><select id="quality" aria-label="Качество"><option value="high">Высокое</option><option value="medium">Среднее</option><option value="low">Эконом</option></select></div></header>
-<div class="controls"><div id="hint">Перетащи экран, чтобы осмотреться.</div><div class="row"><button id="left">←</button><button id="back">Назад</button><button id="orbit">↻ Обойти ёлку</button><button id="ahead">Вперёд</button><button id="right">→</button></div><div class="row"><button id="shake">Ветка</button><button id="lights">Гирлянда</button><button id="bell">Колокольчики</button><button id="torch">Фонарик</button><button id="snow">Снег</button><button id="stars">Звёзды</button><button id="cut">Срубить?</button></div><div class="row"><button id="fortune">✦ Предсказание</button><button id="collection">Моя коллекция</button></div></div></div>
-<div id="welcome" class="popup" hidden><div class="paper"><div class="center-sign">✦</div><h2>Зимний лес</h2><p>Войди на поляну. Ёлка хранит для каждого своё новогоднее послание.</p><label for="name">Твой псевдоним или имя</label><input id="name" maxlength="24" autocomplete="off" placeholder="Например, Саша"><button id="enter">Войти в лес</button><div class="tiny">Можно выбрать другого участника на том же устройстве.</div></div></div>
-<div id="modal" class="popup" hidden><div class="paper"><div class="center-sign">✧</div><h2 id="modal-title">Твоё предсказание</h2><div id="modal-content"></div><button id="close">В лес</button></div></div>
-<script type="module" src="./game.js?v=20261228-restore"></script></body></html>
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#11141b">
+<title>Предсказание дня · ТАЙМКОД</title>
+<style>
+*{box-sizing:border-box}html{background:#0b0e14;color:#fff4e3;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}body{margin:0;min-height:100vh;min-height:100svh;background:radial-gradient(ellipse at 50% 0%,#26323a 0,#11141b 50%,#0b0e14 100%);display:flex;align-items:center;justify-content:center;padding:max(18px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom))}
+main{width:min(100%,440px);overflow:hidden;border:1px solid #d5b47435;border-radius:26px;background:#141a22;box-shadow:0 16px 70px #0008}
+.hero{height:clamp(150px,44vw,218px);position:relative;background:linear-gradient(145deg,#334b55,#1a262c 55%,#11171d);overflow:hidden}
+.hero img{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0}.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#141a22,transparent 58%);pointer-events:none}.tag{position:absolute;z-index:1;top:15px;left:16px;background:#10151be8;color:#f5bf84;border:1px solid #e8c78b4b;padding:7px 10px;border-radius:100px;font-size:10px;font-weight:700;letter-spacing:.12em}
+.content{padding:10px 24px 24px;text-align:center}.date{color:#e8c78b;text-transform:uppercase;letter-spacing:.12em;font-size:11px;font-weight:700}h1{font-family:Georgia,serif;font-weight:400;font-size:clamp(29px,7vw,37px);line-height:1.04;margin:10px 0 7px;letter-spacing:-.03em}.intro{font-size:15px;line-height:1.45;color:#d4d7db;margin:0 0 20px}
+button{font:inherit;cursor:pointer;width:100%;min-height:52px;border-radius:14px;touch-action:manipulation;border:1px solid #ffe4a0;color:#171009;background:linear-gradient(125deg,#f3cf86,#d78b41);font-weight:750;box-shadow:0 5px 25px #e8b46528}button:disabled{opacity:.62;cursor:default}
+#result{padding:20px 16px;margin:17px 0 7px;background:#202733;border:1px solid #d5b47460;border-radius:18px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:Georgia,serif;font-size:21px;line-height:1.5;color:#fff0d2;text-align:center}.tiny{font-size:11px;line-height:1.45;color:#9da7b2;margin:13px 0 0}
+#status{font-size:13px;color:#edc689;line-height:1.4;margin:12px 0 0;min-height:18px}#collection{margin-top:11px;box-shadow:none;background:transparent;border-color:#a9b5b54d;color:#d7dce0;font-weight:550;min-height:42px}
+#history{text-align:left;margin:16px 0 0;padding:14px 15px;background:#1a222b;border-radius:14px;color:#f1e6d6;font-size:14px;line-height:1.5}#history p{margin:0 0 10px}#history p:last-child{margin:0}[hidden]{display:none!important}
+</style></head>
+<body><main>
+<div class="hero"><img src="./art/morning-1.jpg" alt="Зимняя праздничная иллюстрация" decoding="async" width="1280" height="720"><span class="tag">ТАЙМКОД · КАНИКУЛЫ</span></div>
+<section class="content">
+<div class="date" id="day">Новогодние каникулы · 2027</div>
+<h1>Предсказание дня</h1>
+<p class="intro" id="intro">Загляни в свой 2027 год. Каждый день тебя ждёт новое шуточное пожелание!</p>
+<button type="button" id="open">✦ Открыть предсказание</button>
+<div id="result" aria-live="polite" hidden></div>
+<p id="status" role="status" aria-live="polite"></p>
+<button type="button" id="collection">Мои предсказания</button>
+<div id="history" hidden></div>
+<p class="tiny">Одно предсказание в день. Это новогодняя игра, а не обещание будущего.</p>
+</section></main>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)}, token="", busy=false;
+try{token=new URLSearchParams(location.hash.slice(1)).get("w")||"";}catch(e){}
+try{if(!token)token=sessionStorage.getItem("tc:winter2027:token")||"";if(token)sessionStorage.setItem("tc:winter2027:token",token);}catch(e){}
+try{$("day").textContent=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",day:"numeric",month:"long",year:"numeric"}).format(new Date());}catch(e){}
+function setStatus(s){$("status").textContent=s;}
+function allowed(){if(token)return true;setStatus("Открой эту страницу по кнопке в личном чате с ботом ТАЙМКОД.");return false;}
+async function request(endpoint){
+ var controller=new AbortController(),timer;
+ try{
+  return await Promise.race([
+   fetch("/tc/api/winter2027/"+endpoint,{method:"POST",headers:{"Authorization":"Winter "+token,"Content-Type":"application/json"},body:"{}",cache:"no-store",signal:controller.signal}).then(async function(r){var d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось получить предсказание.");return d;}),
+   new Promise(function(_,reject){timer=setTimeout(function(){controller.abort();reject(Error("Сеть не отвечает. Нажми ещё раз — предсказание не потеряется."));},12000);})
+  ]);
+ }finally{clearTimeout(timer);}
+}
+$("open").onclick=async function(){if(busy||!allowed())return;busy=true;$("open").disabled=true;setStatus("Открываем твоё предсказание…");try{var d=await request("prediction");if(!d.prediction)throw Error("Пока не удалось получить текст. Попробуй ещё раз.");$("result").textContent=d.prediction;$("result").hidden=false;$("open").textContent="✦ Моё предсказание на сегодня";setStatus("Сохранилось в твоей коллекции. Завтра будет новое!");}catch(e){setStatus(e.message||"Не удалось подключиться. Попробуй ещё раз.");}finally{busy=false;$("open").disabled=false;}};
+$("collection").onclick=async function(){if(busy||!allowed())return;busy=true;$("collection").disabled=true;setStatus("Открываем коллекцию…");try{var d=await request("collection"),box=$("history");box.replaceChildren();if(!Array.isArray(d.collection)||!d.collection.length){box.textContent="Пока нет предсказаний. Открой сегодняшнее!";}else d.collection.forEach(function(item){var p=document.createElement("p");p.textContent=item.day.slice(8)+"."+item.day.slice(5,7)+" · "+item.prediction;box.append(p);});box.hidden=false;setStatus("");}catch(e){setStatus(e.message||"Не удалось открыть коллекцию.");}finally{busy=false;$("collection").disabled=false;}};
+if(!token)setStatus("Для личного предсказания открой ссылку из бота ТАЙМКОД.");
+})();
+</script></body></html>
