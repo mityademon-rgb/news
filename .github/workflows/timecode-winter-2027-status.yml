@@ -48,62 +48,37 @@ jobs:
           if 'winter_2027_outbox' in tables: print('holiday_outbox',list(db.execute('SELECT key,kind,state,count(*) FROM winter_2027_outbox WHERE day=? GROUP BY key,kind,state',(day,))))
           if 'sent' in tables: print('ordinary_slots',list(db.execute('SELECT slot FROM sent WHERE day=?',(day,))))
           if 'users' in tables: print('eligible_users',db.execute("SELECT count(*) FROM users WHERE enabled=1 AND role!='admin'").fetchone()[0])
-          print('main_and_wrappers')
-          for fn in ['server.py','winter2027/winter_mode.py','winter2027/winter_core.py','creative_digest.py','speech_workout.py','notification_delivery.py']:
-              pth=root/fn
-              if not pth.is_file(): continue
-              src=pth.read_text(); lines=src.splitlines()
-              print('source',fn)
-              import ast
-              tree=ast.parse(src)
-              for n in ast.walk(tree):
-                  if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and (n.name in ['scheduler','scheduler_gate','_users','_deliver','_send','_group','tick','_drain','send','_schedule','_enqueue','_send_group','_queue','_drain_outbox'] or ('scheduler' in n.name and fn!='server.py')):
-                      if n.end_lineno-n.lineno<130: print('\u000a'.join(lines[n.lineno-1:n.end_lineno]))
-                  if fn=='server.py' and isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and 'scheduler' in n.name:
-                      print('scheduler anchors',[(i+1,lines[i].strip()) for i in range(n.lineno-1,n.end_lineno) if any(k in lines[i] for k in ['winter','digest','class_reminders','send_','schedule','checkin','truth','lifehack'])][:100])
-          for table in ['winter_2027_outbox','winter_2027_jobs','messenger_identities','notification_outbox','kimi_editions','kimi_edition_jobs']:
-              if table in tables:
-                  print('schema',table,[(r[1],r[2]) for r in db.execute('PRAGMA table_info('+table+')')])
-          if 'winter_2027_outbox' in tables:
-              cols={r[1] for r in db.execute('PRAGMA table_info(winter_2027_outbox)')}
-              safe=[x for x in ['key','kind','state','platform','attempts','last_error','error'] if x in cols and x not in ['last_error','error']]
-              print('winter aggregate',list(db.execute('SELECT '+','.join(safe)+',count(*) FROM winter_2027_outbox WHERE day=? GROUP BY '+','.join(safe),(day,))))
-          if 'notification_outbox' in tables: print('ordinary outbox',list(db.execute('SELECT message_key,delivered,count(*) FROM notification_outbox WHERE day=? GROUP BY message_key,delivered',(day,))))
-          if 'kimi_editions' in tables: print('ordinary editions',list(db.execute('SELECT period,created FROM kimi_editions WHERE day=?',(day,))))
-          import os,urllib.request
-          envmap=dict(x.split(b'=',1) for x in env if b'=' in x)
-          token=envmap.get(b'BOT_TOKEN') or envmap.get(b'TELEGRAM_BOT_TOKEN') or envmap.get(b'TG_BOT_TOKEN')
-          if token:
-              try:
-                  base='https://api.telegram.org/bot'+token.decode()+'/'
-                  for op in ['getMe','getWebhookInfo']:
-                      with urllib.request.urlopen(base+op,timeout=10) as req: j=json.load(req); print('tg',op,'ok',j.get('ok'),'webhook_set',bool(j.get('result',{}).get('url')),'pending',j.get('result',{}).get('pending_update_count'))
-              except Exception as e: print('tg transport error',type(e).__name__)
-          else: print('tg token variable not found')
-          print('runtime group configuration keys:',[k.decode(errors='replace') for k in envmap if b'GROUP' in k or b'CHAT' in k])
-          for fn in ['server.py','creative_digest.py','notification_delivery.py','teacher_mode.py','max_transport.py','winter2027/winter_mode.py']:
+          import ast,collections
+          print('scope group configured',list(db.execute("SELECT key,length(value) FROM settings WHERE lower(key) LIKE '%group%' OR lower(key) LIKE '%chat%'")))
+          print('settings group nonempty',db.execute("SELECT count(*) FROM settings WHERE key='group_chat' AND length(trim(value))>0 AND value!='0'").fetchone()[0])
+          for unit in ['timecode-watchdog.service','timecode-health-guard.service']:
+              print('unit',unit)
+              execstart=subprocess.check_output(['systemctl','show',unit,'-p','ExecStart','--value'],text=True)
+              import re
+              paths=re.findall(r'(/[A-Za-z0-9_./-]+\\.(?:py|sh))',execstart)
+              print('script paths',paths)
+              for name in paths:
+                  f=pathlib.Path(name)
+                  if f.is_file():
+                      lines=f.read_text().splitlines();print('relevant source',name)
+                      print('\\n'.join(f'{i+1}: {l}' for i,l in enumerate(lines) if any(k in l.lower() for k in ['digest','catchup','catch_up','retry','server.py','run_slot','schedule','winter','timecode-bot.env','restart','notification']))[:14000])
+          print('settings group present',bool(db.execute("SELECT 1 FROM settings WHERE key='group_chat'").fetchone()))
+          participants={str(i) for i, in db.execute("SELECT id FROM users WHERE enabled=1 AND role!='admin'")}
+          admins={str(i) for i, in db.execute("SELECT id FROM users WHERE role='admin'")}
+          for table,col in [('winter_2027_outbox','state'),('notification_outbox','delivered')]:
+              c=collections.Counter()
+              for chat,state in db.execute(f'SELECT chat,{col} FROM {table} WHERE day=?',(day,)):
+                  try:q=str(json.loads(chat))
+                  except:q=chat
+                  c[('participant' if q in participants else 'admin' if q in admins else 'other',state)]+=1
+              print('recipient roles',table,dict(c))
+          for fn in ['server.py','teacher_mode.py','winter2027/winter_mode.py','notification_delivery.py','creative_digest.py']:
               pth=root/fn
               if not pth.is_file():continue
-              src=pth.read_text();lines=src.splitlines();tree=ast.parse(src)
-              print('group and independent worker anchors',fn)
-              for n in ast.walk(tree):
-                  if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and (n.name in ['_audience','_job','install','_is_max','internal_id','teacher_daily_enabled','group_chats','_group_chats','groups','_groups','_worker','worker','run_slot','_run_job','_queue_job','_retry_jobs','_retry','_tick','_loop','_recipients','_targets','_audience_ids','_digest','_ordinary_tick','_poll','_run','_eligible'] or any(t in n.name for t in ['worker','scheduler','catchup','catch_up','retry_job','group_chat','digest_loop'])):
-                      if n.end_lineno-n.lineno<170: print('\u000a'.join(lines[n.lineno-1:n.end_lineno]))
-              print('anchor lines',[(i+1,x.strip()) for i,x in enumerate(lines) if any(k in x for k in ['GROUPS','GROUP_IDS','MAX_GROUP','group_chat','group_targets','GROUP_CHAT','Thread(target=','threading.Thread','digest-am','teacher_daily_enabled']) and not x.strip().startswith('#')][:80])
-          print('platform aggregates')
-          from collections import Counter
-          maxids={str(r[0]) for r in db.execute("SELECT user_id FROM messenger_identities WHERE platform='max'")}
-          def plat(chat):
-              try: q=json.loads(chat)
-              except Exception: return 'other'
-              if str(q) in maxids:return 'max'
-              if isinstance(q,int) and q<0:return 'telegram_group_or_max_group'
-              return 'telegram'
-          print('winter platform',dict(Counter((plat(c),k,s) for c,k,s in db.execute('SELECT chat,key,state FROM winter_2027_outbox WHERE day=?',(day,)))))
-          print('ordinary platform',dict(Counter((plat(c),d) for c,d in db.execute('SELECT chat,delivered FROM notification_outbox WHERE day=?',(day,)))))
-          print('user platforms',dict(Counter('max' if str(i) in maxids else 'telegram' for i, in db.execute("SELECT id FROM users WHERE enabled=1 AND role!='admin'"))))
-          for t in sorted(tables):
-              if 'group' in t or 'chat' in t and 'dialog' not in t:print('group table',t,[(r[1],r[2]) for r in db.execute('PRAGMA table_info('+t+')')])
-          print('timers',subprocess.check_output(['systemctl','list-timers','--all','--no-pager'],text=True).splitlines()[:40])
+              src=pth.read_text();print('sha256',fn,__import__('hashlib').sha256(src.encode()).hexdigest())
+              if fn=='server.py':
+                  lines=src.splitlines(); print('server init group',[(i+1,l.strip()) for i,l in enumerate(lines) if 'GROUP=' in l or 'GROUP =' in l or 'group_chat' in l][:20])
+              if fn=='teacher_mode.py':
+                  lines=src.splitlines();print('teacher routing',[(i+1,l.strip()) for i,l in enumerate(lines) if any(k in l for k in ['teacher_daily_enabled','def daily_enabled','def scheduler','class_reminders','def send','def digest','def run_slot','_scheduled'])][:70])
           PY
           echo 'READ ONLY. No installation, staging, restart, database changes or messages.'

@@ -1184,3 +1184,5 @@ Secure winter package: encrypted CMS parts only; plaintext SHA d9f116d118e042123
 В MAX пришли зимняя плашка и ошибочное обычное утро; Telegram не виден владельцу. Расширена адресная read-only проверка без записи БД или перезапуска, для установления причин и исключения дублей.
 
 10:18 — подтверждено 18 доставок на каждый компонент утра, 6 недоступных, ordinary digest-am delivered separately. Диагностика независимых worker и маршрутов групп, без отправок.
+
+10:19 — Telegram personal 10/14, MAX 8/10; проверка уровня получателей (participant/admin/group) и независимых watchdog/guard.
