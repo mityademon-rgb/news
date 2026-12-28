@@ -1293,3 +1293,6 @@ Secure winter package: encrypted CMS parts only; plaintext SHA d9f116d118e042123
 10:18 — holiday 18 sent, 6 unreachable, ordinary digest-am recorded; further read-only check group routing and external worker.
 
 10:19 — Telegram 10/14, MAX 8/10 confirmed personal morning; verify independent watchdog/health guard and recipient roles before repair.
+
+## 2026-12-28 — TIMECODE winter delivery correction (10:22 MSK)
+Production incident: old 10:00 digest bypassed main holiday scheduler through independent edition processing; personal winter delivery succeeded for 10 Telegram and 8 MAX participants, 6 unreachable; configured GROUP absent; ordinary outbox includes one admin not targeted by winter morning. Addressed repair: date checks at ordinary run_slot/digest/retry/reminders (28 Dec–10 Jan inclusive, Moscow today), missing admin copies for morning/evening/photo hunt without personal buttons, durable existing outbox keys and no resending previously delivered rows. Existing group routing remains unchanged; no invented group ID. User approved bot-only restart. Backup live files and consistent SQLite snapshot before install; boundary and dedupe tests, service and both-platform outbox verification. Deployment confirmation pending CI.

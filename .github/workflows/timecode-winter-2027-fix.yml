@@ -1,0 +1,52 @@
+name: TIMECODE winter 2027 — guarded delivery repair
+# Approved targeted bot repair. Never send test messages.
+on:
+  push:
+    branches: [feature/timecode-holiday-2027]
+    paths: ['.github/workflows/timecode-winter-2027-fix.yml']
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Documentation guard
+        run: |
+          bash scripts/check-project-documentation.sh HEAD~1 HEAD
+          git diff --check HEAD~1 HEAD
+      - name: Back up, test, patch and restart only TIMECODE
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          install -d -m700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          unset BOOM_SSH_KEY
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'python3 -' < scripts/timecode-holiday-2027/repair-delivery-20261228.py
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'systemctl restart timecode-bot.service; sleep 6; systemctl is-active timecode-bot.service; curl -fsS --max-time 10 http://127.0.0.1:8097/health; echo; curl -fsS --max-time 10 -o /dev/null -w "holiday_http=%{http_code}\\n" https://timecode-lab.ru/tc/holiday/'
+          sleep 35
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'python3 -' <<'PY'
+          import sqlite3,datetime,json,hashlib,pathlib
+          from zoneinfo import ZoneInfo
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          for file in ('server.py','creative_digest.py','winter2027/winter_mode.py'):
+              print('live_sha',file,hashlib.sha256((root/file).read_bytes()).hexdigest())
+          db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro',uri=True)
+          day=datetime.datetime.now(ZoneInfo('Europe/Moscow')).date().isoformat()
+          roles=dict(db.execute('select id,role from users'))
+          counts={}
+          for key,chat,state in db.execute('select key,chat,state from winter_2027_outbox where day=?',(day,)):
+              uid=json.loads(chat);role=roles.get(uid,'admin_or_other')
+              platform='max' if isinstance(uid,int) and uid<0 else 'telegram'
+              k=(key,platform,role,state);counts[k]=counts.get(k,0)+1
+          print('holiday_result',counts)
+          print('ordinary_slots',list(db.execute('select slot from sent where day=?',(day,))))
+          print('ordinary_pending',db.execute('select count(*) from notification_outbox where day=? and delivered=0',(day,)).fetchone()[0])
+          PY

@@ -119,10 +119,22 @@ def _photo_digest(day):
     kb=[[{'text':'В альбом','callback_data':f'w27:consent:{r["id"]}:1'},{'text':'Только в боте','callback_data':f'w27:consent:{r["id"]}:0'}]]
     core.queue(c,day,'album-consent:'+str(r['id']),r['uid'],'Этот твой кадр попал в находки дня! Можно включить его в открытый альбом «Наша зима» после проверки преподавателем?',kb,priority=40+n)
   c.execute("INSERT OR IGNORE INTO winter_2027_jobs VALUES (?,?)",(day,'photo_digest'))
+def _announcement_copies(c,day,slot):
+ # The same approved admin audience as other winter editions; no personal mood/game buttons.
+ if slot not in ('morning','evening','photo_hunt'):return
+ body=content.caption(day,slot)
+ participants=set(_users(c))
+ admins=[uid for uid in dict.fromkeys(S.get('ADMINS',[])) if uid not in participants]
+ _enqueue(c,day,slot,admins,body)
+ if slot=='morning' and S.get('GROUP'):
+  core.queue(c,day,slot+':group',S['GROUP'],body+'\n\nПерекличка — в личном чате с ботом.')
 def _job(slot,now):
  day=core.day_of(now).isoformat()
  with S['conn']() as c:
-  if c.execute("SELECT 1 FROM winter_2027_jobs WHERE day=? AND slot=?",(day,slot)).fetchone():return
+  if c.execute("SELECT 1 FROM winter_2027_jobs WHERE day=? AND slot=?",(day,slot)).fetchone():
+   # Idempotently complete a missing announcement within the scheduled window.
+   _announcement_copies(c,day,slot)
+   return
  if slot=='photo_digest':return _photo_digest(day)
  if slot in ('morning_digest','evening_digest'):
   period='am' if slot=='morning_digest' else 'pm'
@@ -133,7 +145,7 @@ def _job(slot,now):
   targets=_users(c) if slot in ('morning','evening','photo_hunt') else _audience(c)
   buttons=(lambda uid:_buttons('am',day)+_game_button(uid,now)) if slot=='morning' else (lambda uid:_buttons('pm',day)) if slot=='evening' else None
   _enqueue(c,day,slot,targets,body,buttons)
-  if slot=='morning' and S.get('GROUP'):core.queue(c,day,slot+':group',S['GROUP'],body+'\n\nПерекличка — в личном чате с ботом.')
+  _announcement_copies(c,day,slot)
   if day=='2027-01-08' and slot=='story':
    for admin in S['ADMINS']:core.queue(c,day,'album-review:image',admin,'',kind='art',asset='album-0.jpg',priority=10);core.queue(c,day,'album-review',admin,'📚 Новый год прошёл, пора собирать «Нашу зиму». Команда уже собирает кадры. Команда /winteralbum покажет только согласованные фотографии для ручного отбора. Не публикую их автоматически.')
   c.execute("INSERT OR IGNORE INTO winter_2027_jobs VALUES (?,?)",(day,slot))
