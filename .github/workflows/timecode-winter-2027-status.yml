@@ -48,37 +48,13 @@ jobs:
           if 'winter_2027_outbox' in tables: print('holiday_outbox',list(db.execute('SELECT key,kind,state,count(*) FROM winter_2027_outbox WHERE day=? GROUP BY key,kind,state',(day,))))
           if 'sent' in tables: print('ordinary_slots',list(db.execute('SELECT slot FROM sent WHERE day=?',(day,))))
           if 'users' in tables: print('eligible_users',db.execute("SELECT count(*) FROM users WHERE enabled=1 AND role!='admin'").fetchone()[0])
-          import ast,collections
-          print('scope group configured',list(db.execute("SELECT key,length(value) FROM settings WHERE lower(key) LIKE '%group%' OR lower(key) LIKE '%chat%'")))
-          print('settings group nonempty',db.execute("SELECT count(*) FROM settings WHERE key='group_chat' AND length(trim(value))>0 AND value!='0'").fetchone()[0])
-          for unit in ['timecode-watchdog.service','timecode-health-guard.service']:
-              print('unit',unit)
-              execstart=subprocess.check_output(['systemctl','show',unit,'-p','ExecStart','--value'],text=True)
-              import re
-              paths=re.findall(r'(/[A-Za-z0-9_./-]+\\.(?:py|sh))',execstart)
-              print('script paths',paths)
-              for name in paths:
-                  f=pathlib.Path(name)
-                  if f.is_file():
-                      lines=f.read_text().splitlines();print('relevant source',name)
-                      print('\\n'.join(f'{i+1}: {l}' for i,l in enumerate(lines) if any(k in l.lower() for k in ['digest','catchup','catch_up','retry','server.py','run_slot','schedule','winter','timecode-bot.env','restart','notification']))[:14000])
-          print('settings group present',bool(db.execute("SELECT 1 FROM settings WHERE key='group_chat'").fetchone()))
-          participants={str(i) for i, in db.execute("SELECT id FROM users WHERE enabled=1 AND role!='admin'")}
-          admins={str(i) for i, in db.execute("SELECT id FROM users WHERE role='admin'")}
-          for table,col in [('winter_2027_outbox','state'),('notification_outbox','delivered')]:
-              c=collections.Counter()
-              for chat,state in db.execute(f'SELECT chat,{col} FROM {table} WHERE day=?',(day,)):
-                  try:q=str(json.loads(chat))
-                  except:q=chat
-                  c[('participant' if q in participants else 'admin' if q in admins else 'other',state)]+=1
-              print('recipient roles',table,dict(c))
-          for fn in ['server.py','teacher_mode.py','winter2027/winter_mode.py','notification_delivery.py','creative_digest.py']:
-              pth=root/fn
-              if not pth.is_file():continue
-              src=pth.read_text();print('sha256',fn,__import__('hashlib').sha256(src.encode()).hexdigest())
-              if fn=='server.py':
-                  lines=src.splitlines(); print('server init group',[(i+1,l.strip()) for i,l in enumerate(lines) if 'GROUP=' in l or 'GROUP =' in l or 'group_chat' in l][:20])
-              if fn=='teacher_mode.py':
-                  lines=src.splitlines();print('teacher routing',[(i+1,l.strip()) for i,l in enumerate(lines) if any(k in l for k in ['teacher_daily_enabled','def daily_enabled','def scheduler','class_reminders','def send','def digest','def run_slot','_scheduled'])][:70])
+          roles=dict(db.execute('select id,role from users'))
+          counts={}
+          for key,chat,state in db.execute('select key,chat,state from winter_2027_outbox where day=?',(day,)):
+              uid=json.loads(chat);role=roles.get(uid,'other')
+              platform='max' if isinstance(uid,int) and uid<0 else 'telegram'
+              k=(key,platform,state);counts[k]=counts.get(k,0)+1
+          print('holiday_by_platform',counts)
+          print('ordinary_pending',db.execute('select count(*) from notification_outbox where day=? and delivered=0',(day,)).fetchone()[0])
           PY
-          echo 'READ ONLY. No installation, staging, restart, database changes or messages.'
+          echo 'READ ONLY. 28 Dec midmorning delivery check; no installation, staging, restart, database changes or messages.'

@@ -1323,3 +1323,6 @@ Owner reports even initial splash now absent on multiple phones, insists on orig
 
 ## 2026-12-28 — lossless chunked mobile model delivery test
 Owner's real phone successfully opens test-3 HTML, clicks load, then stalls at «Загружаем настоящие заснеженные ёлки» (model files, before scene). Stage 4: same 12 original glTF/buffer/texture assets verified against manifest SHA256. Lossless gzip of 256 KiB chunks, independent bounded fetch retries, visible actual byte progress; reconstruct original bytes, verify SHA with Web Crypto, GLTFLoader local blob URL mapping. Full detailed hero and textures unchanged; no cropping or geometry reduction. Separate mobile-test-4.html only, asset directory assets/mobile4, no production changes/restart, no messages/prediction calls. QA both WebKit and Chromium, require physical mobile confirmation.
+
+## 2026-12-28 — scheduled midday read-only holiday delivery control
+Check actual winter jobs and delivery aggregates, ordinary outbox and service health; no changes, no messages, no restart. Current live game remains original restore; separate mobile stage experiments do not change production. Owner already informed about morning delivery and mobile blocker.
