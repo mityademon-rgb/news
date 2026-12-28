@@ -119,33 +119,56 @@ def _photo_digest(day):
     kb=[[{'text':'В альбом','callback_data':f'w27:consent:{r["id"]}:1'},{'text':'Только в боте','callback_data':f'w27:consent:{r["id"]}:0'}]]
     core.queue(c,day,'album-consent:'+str(r['id']),r['uid'],'Этот твой кадр попал в находки дня! Можно включить его в открытый альбом «Наша зима» после проверки преподавателем?',kb,priority=40+n)
   c.execute("INSERT OR IGNORE INTO winter_2027_jobs VALUES (?,?)",(day,'photo_digest'))
-def _announcement_copies(c,day,slot):
- # The same approved admin audience as other winter editions; no personal mood/game buttons.
- if slot not in ('morning','evening','photo_hunt'):return
+def _holiday_caption(day,slot):
  body=content.caption(day,slot)
+ if slot=='morning':
+  # Separate the introduction from the two actual activities.
+  return body.split('\n\n'+content.AM_PHOTO[content.index(day)],1)[0]
+ if slot in ('photo_hunt','evening'):
+  return body+'\n\n'+content.TREE_REMINDERS[content.index(day)]
+ return body
+def _morning_launch(c,day,now):
+ # Dedicated, durable invitations: an already sent opening message is never repeated.
+ i=content.index(day)
+ photo='📸 <b>ФОТООХОТА «НАША ЗИМА»</b>\n\n'+content.AM_PHOTO[i]+'\n\n'+content.PHOTO_NOTICE
+ tree='🎄 <b>ЛЕС ПРЕДСКАЗАНИЙ</b>\n\n'+content.TREE_REMINDERS[i]+'\n\n'+'Заходи в волшебный лес, найди ёлочку и открой шарик. Одна новая подсказка каждый день — собирай свою коллекцию. Нажми кнопку ниже!'
+ group=S.get('GROUP')
+ targets=list(dict.fromkeys(_users(c)+list(S.get('ADMINS',[]))))
+ for uid in targets:
+  core.queue(c,day,'morning:photo-launch',uid,photo,priority=12)
+  core.queue(c,day,'morning:tree-launch',uid,tree,_game_button(uid,now),priority=13)
+ if group and group not in targets:
+  core.queue(c,day,'morning:photo-launch-group',group,photo,priority=12)
+  core.queue(c,day,'morning:tree-launch-group',group,tree.replace('Нажми кнопку ниже!','Открывай личный чат с ботом ТАЙМКОД.'),priority=13)
+def _announcement_copies(c,day,slot,now):
+ if slot not in ('morning','evening','photo_hunt'):return
+ body=_holiday_caption(day,slot)
  participants=set(_users(c))
  admins=[uid for uid in dict.fromkeys(S.get('ADMINS',[])) if uid not in participants]
- _enqueue(c,day,slot,admins,body)
- if slot=='morning' and S.get('GROUP'):
-  core.queue(c,day,slot+':group',S['GROUP'],body+'\n\nПерекличка — в личном чате с ботом.')
+ buttons=(lambda uid:_game_button(uid,now)) if slot in ('photo_hunt','evening') else None
+ _enqueue(c,day,slot,admins,body,buttons)
+ if slot=='morning':
+  if S.get('GROUP'):
+   core.queue(c,day,slot+':group',S['GROUP'],body+'\n\nПерекличка — в личном чате с ботом.')
+  _morning_launch(c,day,now)
 def _job(slot,now):
  day=core.day_of(now).isoformat()
  with S['conn']() as c:
   if c.execute("SELECT 1 FROM winter_2027_jobs WHERE day=? AND slot=?",(day,slot)).fetchone():
    # Idempotently complete a missing announcement within the scheduled window.
-   _announcement_copies(c,day,slot)
+   _announcement_copies(c,day,slot,now)
    return
  if slot=='photo_digest':return _photo_digest(day)
  if slot in ('morning_digest','evening_digest'):
   period='am' if slot=='morning_digest' else 'pm'
   with S['conn']() as c:rows=[dict(r) for r in c.execute("SELECT x.*,u.name FROM winter_2027_checkins x JOIN users u ON u.id=x.uid WHERE day=? AND period=? ORDER BY uid",(day,period))]
   body=('☀️ <b>ИСТОРИИ ЭТОГО УТРА</b>' if period=='am' else '🌙 <b>ВЕЧЕРНИЙ ТАБЛОИД</b>')+'\n\n'+_esc(_story(rows,period))+'\n\n📸 Фотоохота продолжается все каникулы! Увидел чудо — щёлкни и сразу присылай. Хоть целую серию.'
- else:body=content.caption(day,slot)
+ else:body=_holiday_caption(day,slot)
  with S['conn']() as c:
   targets=_users(c) if slot in ('morning','evening','photo_hunt') else _audience(c)
-  buttons=(lambda uid:_buttons('am',day)+_game_button(uid,now)) if slot=='morning' else (lambda uid:_buttons('pm',day)) if slot=='evening' else None
+  buttons=(lambda uid:_buttons('am',day)) if slot=='morning' else (lambda uid:_buttons('pm',day)+_game_button(uid,now)) if slot=='evening' else (lambda uid:_game_button(uid,now)) if slot=='photo_hunt' else None
   _enqueue(c,day,slot,targets,body,buttons)
-  _announcement_copies(c,day,slot)
+  _announcement_copies(c,day,slot,now)
   if day=='2027-01-08' and slot=='story':
    for admin in S['ADMINS']:core.queue(c,day,'album-review:image',admin,'',kind='art',asset='album-0.jpg',priority=10);core.queue(c,day,'album-review',admin,'📚 Новый год прошёл, пора собирать «Нашу зиму». Команда уже собирает кадры. Команда /winteralbum покажет только согласованные фотографии для ручного отбора. Не публикую их автоматически.')
   c.execute("INSERT OR IGNORE INTO winter_2027_jobs VALUES (?,?)",(day,slot))
