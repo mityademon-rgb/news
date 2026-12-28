@@ -6,17 +6,4 @@
 <div class="controls"><div id="hint">Перетащи экран, чтобы осмотреться.</div><div class="row"><button id="left">←</button><button id="back">Назад</button><button id="orbit">↻ Обойти ёлку</button><button id="ahead">Вперёд</button><button id="right">→</button></div><div class="row"><button id="shake">Ветка</button><button id="lights">Гирлянда</button><button id="bell">Колокольчики</button><button id="torch">Фонарик</button><button id="snow">Снег</button><button id="stars">Звёзды</button><button id="cut">Срубить?</button></div><div class="row"><button id="fortune">✦ Предсказание</button><button id="collection">Моя коллекция</button></div></div></div>
 <div id="welcome" class="popup" hidden><div class="paper"><div class="center-sign">✦</div><h2>Зимний лес</h2><p>Войди на поляну. Ёлка хранит для каждого своё новогоднее послание.</p><label for="name">Твой псевдоним или имя</label><input id="name" maxlength="24" autocomplete="off" placeholder="Например, Саша"><button id="enter">Войти в лес</button><div class="tiny">Можно выбрать другого участника на том же устройстве.</div></div></div>
 <div id="modal" class="popup" hidden><div class="paper"><div class="center-sign">✧</div><h2 id="modal-title">Твоё предсказание</h2><div id="modal-content"></div><button id="close">В лес</button></div></div>
-<script>
-(function(){
-const loading=document.getElementById('loading'), msg=document.getElementById('loadtext');
-const box=document.createElement('div');box.hidden=true;box.style.cssText='max-width:290px;margin:12px auto;color:#fff4d6;font-size:13px';
-const note=document.createElement('p');note.textContent='Если лес загружается долго, можно открыть своё предсказание без 3D или обновить страницу.';
-const btn=document.createElement('button');btn.textContent='Открыть предсказание без 3D';
-const text=document.createElement('p');text.style.cssText='font-size:17px;line-height:1.4';
-box.append(note,btn,text);msg.parentElement.append(box);
-let token='';try{token=new URLSearchParams(location.hash.slice(1)).get('w')||sessionStorage.getItem('tc:winter2027:token')||''}catch{}
-function help(){if(!loading.hidden)box.hidden=false}
-setTimeout(help,18000);window.addEventListener('error',help);window.addEventListener('unhandledrejection',help);
-btn.onclick=async function(){if(!token){text.textContent='Открой ссылку из личного чата с ботом ТАЙМКОД.';return}btn.disabled=true;const c=new AbortController(),timer=setTimeout(()=>c.abort(),15000);try{const r=await fetch('/tc/api/winter2027/prediction',{method:'POST',headers:{Authorization:'Winter '+token,'Content-Type':'application/json'},body:'{}',signal:c.signal,cache:'no-store'});const d=await r.json();text.textContent=r.ok?d.prediction:(d.error||'Не удалось открыть предсказание.');if(r.ok)loading.style.background='radial-gradient(ellipse at center,#64451f,#07121d)'}catch(e){text.textContent='Сеть не отвечает. Попробуй ещё раз.'}finally{clearTimeout(timer);btn.disabled=false}}
-})();
-</script><script type="module" src="./game.js?v=20261228-fulltree"></script></body></html>
+<script type="module" src="./game.js?v=20261228-restore"></script></body></html>

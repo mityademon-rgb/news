@@ -1305,3 +1305,6 @@ Owner reported missing activity artwork and endless «Зажигаем огни�
 
 ## 2026-12-28 — preserve approved full-detail forest centerpiece on mobile
 Owner explicitly rejected replacing the detailed main tree with a lighter model. Keep the same hero.gltf model, its branch clusters, ornaments, lights, snow and scene on phones and desktops. Mobile builds only the distant forest copies that were visible in the existing low mode, rather than constructing hidden duplicate geometry; load hero and LOD in parallel. Music stays nonblocking and warms after the first frame; existing private tracks untouched; retain fallback and scoped auth. Static game files only, validated JS syntax and exact anchors, backup, no further bot restart. Cache version fulltree. Mobile user confirmation pending.
+
+## 2026-12-28 — restore last confirmed desktop game
+Owner reported black screen on mobile and later desktop after loader change. Restore exact pre-mobile game.js/index.html from targeted 10:34 MSK backup, change only module cache version to 20261228-restore. No bot restart, no table writes, no recipient or outbox changes. Source reverted to pre-mobile baseline; mobile optimization must be reproduced and verified outside production before new deployment. Desktop re-test required; do not claim mobile restored.
