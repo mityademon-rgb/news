@@ -19,4 +19,4 @@ function help(){if(!loading.hidden)box.hidden=false}
 setTimeout(help,18000);window.addEventListener('error',help);window.addEventListener('unhandledrejection',help);
 btn.onclick=async function(){if(!token){text.textContent='Открой ссылку из личного чата с ботом ТАЙМКОД.';return}btn.disabled=true;const c=new AbortController(),timer=setTimeout(()=>c.abort(),15000);try{const r=await fetch('/tc/api/winter2027/prediction',{method:'POST',headers:{Authorization:'Winter '+token,'Content-Type':'application/json'},body:'{}',signal:c.signal,cache:'no-store'});const d=await r.json();text.textContent=r.ok?d.prediction:(d.error||'Не удалось открыть предсказание.');if(r.ok)loading.style.background='radial-gradient(ellipse at center,#64451f,#07121d)'}catch(e){text.textContent='Сеть не отвечает. Попробуй ещё раз.'}finally{clearTimeout(timer);btn.disabled=false}}
 })();
-</script><script type="module" src="./game.js?v=20261228-mobile3"></script></body></html>
+</script><script type="module" src="./game.js?v=20261228-fulltree"></script></body></html>
