@@ -1329,3 +1329,6 @@ Check actual winter jobs and delivery aggregates, ordinary outbox and service he
 
 ## 2026-12-28 — fix staging model manifest validation
 Lossless pack verified 11 exact original files (14,177,700 bytes → 10,473,300 compressed, 60 chunks). Initial test-4 erroneously expected 12 files and stopped before chunk download. Fix the validation to use exact expected path list (11) and retain error text; QA aborts promptly on bundle-error. Rebuild only test bundle, atomically update mobile-test-4.html with cache suffix; existing chunks and production assets untouched. No bot restart, no messages, no user token.
+
+## 2026-12-28 — stage chunk manifest HTTP fix
+WebKit reported HTTP 404 for assets/mobile4/manifest.json. External read-only probes confirmed that file returns 404 while assets/mobile4/f00-000.bin and original hero.gltf return 200. Stage-only copy of exact manifest to allowed .bin extension, same JSON bytes; versioned existing test JS string and test HTML address, no production or bot change. Verify public manifest (11 files), original index untouched, run browser QA.

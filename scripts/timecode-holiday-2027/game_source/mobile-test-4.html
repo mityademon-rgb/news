@@ -11,7 +11,7 @@
 function fail(){if(!document.getElementById('loading').hidden){msg.textContent='Не удалось запустить сцену: '+window.__tcStageState+'.';}}
 window.addEventListener('error',fail);window.addEventListener('unhandledrejection',fail);
 btn.onclick=function(){btn.hidden=true;document.getElementById('start-spinner').style.display='block';window.__tcStageState='bundle-download';msg.textContent='Загружаем код леса…';
-setTimeout(function(){const script=document.createElement('script');script.src='./game-mobile-chunks-test-2.js?v=20261228e';script.async=true;script.onerror=function(){msg.textContent='Не удалось загрузить код. Проверь интернет.';window.__tcStageState='bundle-error';btn.hidden=false;};document.body.appendChild(script);},100);
+setTimeout(function(){const script=document.createElement('script');script.src='./game-mobile-chunks-test-3.js?v=20261228f';script.async=true;script.onerror=function(){msg.textContent='Не удалось загрузить код. Проверь интернет.';window.__tcStageState='bundle-error';btn.hidden=false;};document.body.appendChild(script);},100);
 setTimeout(function(){if(!document.getElementById('loading').hidden&&window.__tcStageState!=='bundle-error'){msg.textContent='Загрузка задержалась: '+window.__tcStageState+'.';}},90000);
 };
 })();

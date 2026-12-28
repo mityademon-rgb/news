@@ -1,0 +1,45 @@
+name: TIMECODE mobile compatibility staging — lossless chunks allowed manifest
+on:
+  push:
+    branches: [feature/timecode-holiday-2027]
+    paths: ['.github/workflows/timecode-winter-2027-mobile-test-4-manifest.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Documentation and QA syntax
+        run: |
+          bash scripts/check-project-documentation.sh HEAD~1 HEAD
+          git diff --check HEAD~1 HEAD
+          node --check scripts/timecode-holiday-2027/test-mobile-preview-4-manifest.cjs
+      - name: Fix isolated manifest extension only
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          install -d -m700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          unset BOOM_SSH_KEY
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'python3 -' < scripts/timecode-holiday-2027/fix-mobile-manifest-extension.py
+          curl -fsS --max-time 10 https://timecode-lab.ru/tc/holiday/assets/mobile4/manifest.bin | python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["files"])==11; print("Public manifest verified:",len(d["files"]),"files")'
+          curl -fsS --max-time 10 https://timecode-lab.ru/tc/holiday/mobile-test-4.html | grep -q 'game-mobile-chunks-test-3.js?v=20261228f'
+          curl -fsS --max-time 10 https://timecode-lab.ru/tc/holiday/ | grep -q 'game.js?v=20261228-restore'
+      - name: Test real mobile WebKit and Chromium without user token or messages
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npm install --no-audit --no-fund --no-save playwright
+          npx playwright install --with-deps webkit
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then npx playwright install --with-deps chromium; fi
+          cp "$GITHUB_WORKSPACE/scripts/timecode-holiday-2027/test-mobile-preview-4-manifest.cjs" .
+          node test-mobile-preview-4-manifest.cjs
