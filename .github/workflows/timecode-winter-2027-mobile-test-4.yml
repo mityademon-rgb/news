@@ -1,0 +1,58 @@
+name: TIMECODE mobile compatibility staging — lossless chunked models
+on:
+  push:
+    branches: [feature/timecode-holiday-2027]
+    paths: ['.github/workflows/timecode-winter-2027-mobile-test-4.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check documentation and compile classic bundled script
+        run: |
+          set -euo pipefail
+          bash scripts/check-project-documentation.sh HEAD~1 HEAD
+          git diff --check HEAD~1 HEAD
+          node --check scripts/timecode-holiday-2027/test-mobile-preview-4.cjs
+          mkdir -p "$RUNNER_TEMP/forest-bundle/vendor/loaders" "$RUNNER_TEMP/forest-bundle/vendor/utils"
+          cd "$RUNNER_TEMP/forest-bundle"
+          cp "$GITHUB_WORKSPACE/scripts/timecode-holiday-2027/game_source/game-mobile-chunks-entry.js" .
+          cp "$GITHUB_WORKSPACE/scripts/timecode-holiday-2027/game_source/mobile-test-4.html" .
+          for f in vendor/three.module.min.js vendor/loaders/GLTFLoader.js vendor/utils/BufferGeometryUtils.js fortune.js predictions.js; do curl -fsS --max-time 25 "https://timecode-lab.ru/tc/holiday/$f" -o "$f"; done
+          npm install --no-audit --no-fund --no-save esbuild fflate
+          npx esbuild game-mobile-chunks-entry.js --bundle --format=iife --target=safari15.4 --alias:three=./vendor/three.module.min.js --minify --legal-comments=inline --outfile=game-mobile-chunks-test.js
+          node --check game-mobile-chunks-test.js
+      - name: Add isolated preview files only
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          install -d -m700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          unset BOOM_SSH_KEY
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'test ! -e /opt/timecode-bot/timecode-bot/winter2027/winter_2027_game/mobile-test-4.html && test ! -e /opt/timecode-bot/timecode-bot/winter2027/winter_2027_game/game-mobile-chunks-test.js && grep -q "game.js?v=20261228-restore" /opt/timecode-bot/timecode-bot/winter2027/winter_2027_game/index.html'
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'python3 -' < scripts/timecode-holiday-2027/create-lossless-mobile-assets.py
+          scp -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 "$RUNNER_TEMP/forest-bundle/"{mobile-test-4.html,game-mobile-chunks-test.js} root@217.149.24.242:/opt/timecode-bot/timecode-bot/winter2027/winter_2027_game/
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'chmod 644 /opt/timecode-bot/timecode-bot/winter2027/winter_2027_game/{mobile-test-4.html,game-mobile-chunks-test.js}; systemctl is-active timecode-bot.service'
+          curl -fsS --max-time 15 -o /dev/null -w 'preview_http=%{http_code}\n' https://timecode-lab.ru/tc/holiday/mobile-test-4.html
+          curl -fsS --max-time 15 -o /dev/null -w 'bundle_http=%{http_code} bytes=%{size_download}\n' https://timecode-lab.ru/tc/holiday/game-mobile-chunks-test.js
+          curl -fsS --max-time 15 https://timecode-lab.ru/tc/holiday/ | grep -q 'game.js?v=20261228-restore'
+          echo 'Preview isolated. Production original unchanged.'
+      - name: Test real mobile WebKit and Chromium without user token or messages
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npm install --no-audit --no-fund --no-save playwright
+          npx playwright install --with-deps webkit
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then npx playwright install --with-deps chromium; fi
+          cp "$GITHUB_WORKSPACE/scripts/timecode-holiday-2027/test-mobile-preview-4.cjs" .
+          node test-mobile-preview-4.cjs
