@@ -1,0 +1,55 @@
+name: TIME CODE December 28 schedule audit
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/timecode-dec28-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 5}
+      - name: Documentation guard
+        run: bash scripts/check-project-documentation.sh HEAD~1 HEAD && git diff --check HEAD~1 HEAD && git status --short
+      - name: SSH credentials (not logged)
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+      - name: Read live runtime and SQLite aggregates only
+        run: |
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -' <<'PY'
+          import json,sqlite3,datetime,pathlib,collections,urllib.request,subprocess,re
+          from zoneinfo import ZoneInfo
+          now=datetime.datetime.now(ZoneInfo('Europe/Moscow'))
+          db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro',uri=True)
+          db.row_factory=sqlite3.Row
+          names={r[0] for r in db.execute("select name from sqlite_master where type='table'")}
+          def collect(sql,args=()):
+              try:return [dict(r) for r in db.execute(sql,args).fetchall()]
+              except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
+          print(now)
+          def run(*a):return subprocess.run(a,capture_output=True,text=True).stdout
+          print(run('systemctl','is-active','timecode-bot'))
+          print('\n'.join(x for x in run('systemctl','list-timers','--all','--no-pager').splitlines() if 'timecode' in x))
+          print(run('systemctl','list-units','--all','--no-pager','timecode*')[:1400])
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          for p in [root/'PROJECT_AI_HANDBOOK.md',*root.glob('*.py')]:
+              s=p.read_text(errors='replace')
+              if not re.search('holiday|new_year|newyear|winter|2026-12-28|каникул',s,re.I):continue
+              print(p.name)
+              for l in s.splitlines():
+                  if re.search('secret|token|key=|passw|https:|@|[0-9]{7}',l,re.I):continue
+                  if re.search('holiday|new_year|newyear|winter|2026-12-28|каникул',l,re.I) and (p.suffix=='.md' or p.name=='server.py') or re.search('^def |now.hour|now.minute|strftime.*%H|\\b0?\\d:\\d\\d\\b',l) and re.search('holiday|new_year|newyear|winter',p.name,re.I):print(l[:180])
+          print(collect("select slot from sent where day='2026-12-28'"))
+          print(collect('pragma table_info(notification_outbox)'))
+          print(collect("select delivered,count(*) n from notification_outbox where day='2026-12-28' group by delivered"))
+          print([n for n in names if re.search('winter|holiday|newyear|new_year',n)])
+          print(collections.Counter(re.findall(r'\b\w+(?:Error|Exception)\b',run('journalctl','-u','timecode-bot','--since','2026-12-27 21:00','--no-pager'))))
+          PY
