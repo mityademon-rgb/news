@@ -1204,3 +1204,6 @@ Owner reported black screen on mobile and later desktop after loader change. Res
 
 ## 2026-12-28 — isolated mobile forest preview, production unchanged
 Mitya confirmed desktop original works again and authorized separate phone test. Add isolated mobile-test.html/game-mobile-test.js to existing read-only public game static route; no change to production index/game JS, bot or DB, no restart, no messages. Full detailed hero and all tree decorations preserved; parallel model loads, fewer hidden distant clones on phone, audio nonblocking/authorized only, visible startup stages. Anonymous stage preview cannot request predictions/collections, personal data and actual prediction issuance remain in production. Verify actual Chrome mobile/desktop viewport scene and first interaction without any user token; ask Mitya to test actual Safari/MAX/TG phone before considering production change.
+
+## 2026-12-28 — WebKit staging browser QA
+Chromium test of isolated preview succeeded at 390×664 and 1280×800: canvas/hero ready and enter action succeeded without JS errors. Additional read-only WebKit/iPhone viewport QA to identify Safari-specific failure. No production modification, no tokens or real predictions or messages.

@@ -1,0 +1,27 @@
+name: TIMECODE phone WebKit preview QA
+on:
+  push:
+    branches: [feature/timecode-holiday-2027]
+    paths: ['.github/workflows/timecode-winter-2027-webkit-qa.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: |
+          bash scripts/check-project-documentation.sh HEAD~1 HEAD
+          git diff --check HEAD~1 HEAD
+      - name: Test isolated preview with Safari WebKit engine
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npm install --no-audit --no-fund --no-save playwright
+          npx playwright install --with-deps webkit
+          cp "$GITHUB_WORKSPACE/scripts/timecode-holiday-2027/test-mobile-webkit.cjs" .
+          node test-mobile-webkit.cjs
