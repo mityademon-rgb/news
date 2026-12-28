@@ -1219,3 +1219,6 @@ Owner's real phone successfully opens test-3 HTML, clicks load, then stalls at �
 
 ## 2026-12-28 — scheduled midday read-only holiday delivery control
 Check actual winter jobs and delivery aggregates, ordinary outbox and service health; no changes, no messages, no restart. Current live game remains original restore; separate mobile stage experiments do not change production. Owner already informed about morning delivery and mobile blocker.
+
+## 2026-12-28 — fix staging model manifest validation
+Lossless pack verified 11 exact original files (14,177,700 bytes → 10,473,300 compressed, 60 chunks). Initial test-4 erroneously expected 12 files and stopped before chunk download. Fix the validation to use exact expected path list (11) and retain error text; QA aborts promptly on bundle-error. Rebuild only test bundle, atomically update mobile-test-4.html with cache suffix; existing chunks and production assets untouched. No bot restart, no messages, no user token.
