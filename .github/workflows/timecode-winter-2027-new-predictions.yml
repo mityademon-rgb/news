@@ -33,7 +33,8 @@ jobs:
           if [ -z "$CHROME_PATH" ]; then npx playwright install --with-deps chromium; fi
           cp "$GITHUB_WORKSPACE/scripts/timecode-holiday-2027/test-new-prediction-music.cjs" .
           export CARD_HTML="$GITHUB_WORKSPACE/scripts/timecode-holiday-2027/game_source/index.html"
-          BROWSERS=chromium node test-new-prediction-music.cjs
+          npx playwright install --with-deps webkit
+          node test-new-prediction-music.cjs
       - name: Approved scoped deployment and one bot restart
         env:
           BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
@@ -58,6 +59,5 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          npx playwright install --with-deps webkit
           export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
           node test-new-prediction-music.cjs

@@ -77,4 +77,3 @@ def queue(c,day,key,chat,body,keyboard=None,kind='text',asset='',media_id=None,p
  c.execute('INSERT OR IGNORE INTO winter_2027_outbox(day,key,chat,kind,body,keyboard,asset,media_id,priority) VALUES(?,?,?,?,?,?,?,?,?)',(day,key,json.dumps(chat),kind,body,json.dumps(keyboard,ensure_ascii=False),asset,media_id,priority))
 def album(c):
  return [dict(r) for r in c.execute("SELECT id,day,kind,uid FROM winter_2027_media WHERE consent=1 AND kind='photo' AND status='selected' ORDER BY day,id")]
-
