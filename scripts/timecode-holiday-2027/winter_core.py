@@ -40,15 +40,16 @@ def open_prediction(c,uid,now):
   r=c.execute('SELECT idx FROM winter_2027_predictions WHERE uid=? AND day=?',(uid,day)).fetchone()
   if r is None:
    used={v[0] for v in c.execute('SELECT idx FROM winter_2027_predictions WHERE uid=? OR day=?',(uid,day))}
-   options=[i for i in range(len(PREDICTIONS)) if i not in used]
+   options=[i for i in range(len(PREDICTIONS)) if i not in {v%len(PREDICTIONS) for v in used}]
+   if not options:options=[i for i in range(len(PREDICTIONS)) if i not in used]
    if not options:raise ValueError('Все пожелания на сегодня заняты')
    i=secrets.choice(options);c.execute('INSERT INTO winter_2027_predictions VALUES(?,?,?)',(uid,day,i))
   else:i=r[0]
-  c.commit();return {'day':day,'prediction':PREDICTIONS[i]}
+  c.commit();return {'day':day,'prediction':PREDICTIONS[i%len(PREDICTIONS)]}
  except Exception:c.rollback();raise
 def collection(c,uid,now):
  if not active(now):return []
- return [{'day':r[0],'prediction':PREDICTIONS[r[1]]} for r in c.execute('SELECT day,idx FROM winter_2027_predictions WHERE uid=? ORDER BY day',(str(uid),))]
+ return [{'day':r[0],'prediction':PREDICTIONS[r[1]%len(PREDICTIONS)]} for r in c.execute('SELECT day,idx FROM winter_2027_predictions WHERE uid=? ORDER BY day',(str(uid),))]
 def cleanup(c,now):
  if day_of(now)<=END:return 0
  return c.execute('DELETE FROM winter_2027_predictions').rowcount
@@ -76,3 +77,4 @@ def queue(c,day,key,chat,body,keyboard=None,kind='text',asset='',media_id=None,p
  c.execute('INSERT OR IGNORE INTO winter_2027_outbox(day,key,chat,kind,body,keyboard,asset,media_id,priority) VALUES(?,?,?,?,?,?,?,?,?)',(day,key,json.dumps(chat),kind,body,json.dumps(keyboard,ensure_ascii=False),asset,media_id,priority))
 def album(c):
  return [dict(r) for r in c.execute("SELECT id,day,kind,uid FROM winter_2027_media WHERE consent=1 AND kind='photo' AND status='selected' ORDER BY day,id")]
+

@@ -1,0 +1,63 @@
+name: TIMECODE new prediction bank and reveal music
+on:
+  push:
+    branches: [feature/timecode-holiday-2027]
+    paths: ['.github/workflows/timecode-winter-2027-new-predictions.yml']
+permissions:
+  contents: read
+jobs:
+  prediction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate exact 50 entries and legacy compatibility
+        run: |
+          bash scripts/check-project-documentation.sh HEAD~1 HEAD
+          git diff --check HEAD~1 HEAD
+          cd scripts/timecode-holiday-2027
+          python3 -m unittest -v test-new-predictions.py
+          python3 -m py_compile winter_core.py deploy-new-predictions.py
+          python3 -c 'import re,pathlib; s=pathlib.Path("game_source/index.html").read_text(); assert "<canvas" not in s and "game.js" not in s; pathlib.Path("/tmp/qa-prediction-script.js").write_text(re.search(r"<script>(.*?)</script>",s,re.S).group(1))'
+          node --check /tmp/qa-prediction-script.js
+          node --check test-new-prediction-music.cjs
+      - name: Browser QA before deploy with mocked API and silent audio fixture
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npm install --no-audit --no-fund --no-save playwright
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then npx playwright install --with-deps chromium; fi
+          cp "$GITHUB_WORKSPACE/scripts/timecode-holiday-2027/test-new-prediction-music.cjs" .
+          export CARD_HTML="$GITHUB_WORKSPACE/scripts/timecode-holiday-2027/game_source/index.html"
+          BROWSERS=chromium node test-new-prediction-music.cjs
+      - name: Approved scoped deployment and one bot restart
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          install -d -m700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          unset BOOM_SSH_KEY
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'install -d -m700 /tmp/timecode-prediction-20261229'
+          cd scripts/timecode-holiday-2027
+          scp -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 winter_core.py predictions.json game_source/index.html root@217.149.24.242:/tmp/timecode-prediction-20261229/
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'python3 -' < deploy-new-predictions.py
+          curl -fsS --max-time 10 https://timecode-lab.ru/tc/holiday/ -o /tmp/live-prediction-card.html
+          cmp /tmp/live-prediction-card.html game_source/index.html
+          curl -fsS --max-time 10 https://timecode-lab.ru/tc/health
+          code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' https://timecode-lab.ru/tc/holiday/assets/reveal.mp3)
+          test "$code" = 401
+          echo "Audio protected without personal token: $code"
+      - name: Real WebKit and Chromium mobile layout and sound gesture mock
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npx playwright install --with-deps webkit
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          node test-new-prediction-music.cjs
