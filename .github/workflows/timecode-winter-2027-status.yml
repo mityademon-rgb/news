@@ -31,7 +31,7 @@ jobs:
           ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts 2>/dev/null
           ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'date -u; systemctl show timecode-winter2027-install.timer -p ActiveState -p SubState -p NextElapseUSecRealtime; systemctl list-timers timecode-winter2027-install.timer --all --no-pager; systemctl show timecode-winter2027-install.service -p ActiveState -p SubState -p Result -p ExecMainStatus -p ExecMainStartTimestamp -p ExecMainExitTimestamp; systemctl show timecode-bot.service -p ActiveState -p SubState -p ExecMainStartTimestamp; test -d /root/timecode-winter2027-transfer/package && echo staged-package-present; curl -fsS --max-time 10 http://127.0.0.1:8097/health; echo; curl -fsS --max-time 10 -o /dev/null -w "holiday_http=%{http_code}\\n" https://timecode-lab.ru/tc/holiday/'
           ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=10 root@217.149.24.242 'python3 -' <<'PY'
-          import datetime,pathlib,sqlite3,subprocess,json
+          import datetime,pathlib,sqlite3,subprocess,json,hashlib,ast
           from zoneinfo import ZoneInfo
           root=pathlib.Path('/opt/timecode-bot/timecode-bot')
           p=int(subprocess.check_output(['systemctl','show','timecode-bot.service','-p','MainPID','--value'],text=True))
@@ -40,6 +40,14 @@ jobs:
           print('running_winter_flag',b'TIMECODE_WINTER_2027=1' in env)
           print('scheduler_hook_present','winter_mode.scheduler_gate(t)' in (root/'server.py').read_text())
           print('holiday_module_present',(root/'winter2027/winter_mode.py').is_file())
+          for file in ('winter2027/winter_mode.py','winter2027/content.py','winter2027/winter_core.py'):
+              pth=root/file; raw=pth.read_bytes()
+              print('live_sha',file,hashlib.sha256(raw).hexdigest())
+              print('live_ast_valid',file,bool(ast.parse(raw)))
+          packet=(root/'PROJECT_AI_HANDBOOK.md')
+          print('runtime_handbook_present',packet.exists())
+          if packet.exists(): print('runtime_handbook_sha',hashlib.sha256(packet.read_bytes()).hexdigest())
+          print('transport_features', 'def keyboard_from_telegram(' in (root/'max_transport.py').read_text(), 'def api(' in (root/'max_transport.py').read_text(), 'def multipart(' in (root/'shared_media.py').read_text())
           db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro',uri=True)
           tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           day=datetime.datetime.now(ZoneInfo('Europe/Moscow')).date().isoformat()
@@ -55,6 +63,7 @@ jobs:
               platform='max' if isinstance(uid,int) and uid<0 else 'telegram'
               k=(key,platform,state);counts[k]=counts.get(k,0)+1
           print('holiday_by_platform',counts)
+          print('holiday_post_shapes',list(db.execute("SELECT key,kind,(length(body)>0),(keyboard!='null'),state,count(*) FROM winter_2027_outbox WHERE day=? AND key LIKE 'morning:%' GROUP BY key,kind,(length(body)>0),(keyboard!='null'),state",(day,))))
           print('ordinary_pending',db.execute('select count(*) from notification_outbox where day=? and delivered=0',(day,)).fetchone()[0])
           PY
-          echo 'READ ONLY. 28 Dec midmorning delivery check; no installation, staging, restart, database changes or messages.'
+          echo 'READ ONLY. 29 Dec preflight and delivery check; no installation, staging, restart, database changes or messages.'
