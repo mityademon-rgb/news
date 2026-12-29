@@ -72,4 +72,4 @@ jobs:
           print('holiday_post_shapes',list(db.execute("SELECT key,kind,(length(body)>0),(keyboard!='null'),state,count(*) FROM winter_2027_outbox WHERE day=? AND key LIKE 'morning:%' GROUP BY key,kind,(length(body)>0),(keyboard!='null'),state",(day,))))
           print('ordinary_pending',db.execute('select count(*) from notification_outbox where day=? and delivered=0',(day,)).fetchone()[0])
           PY
-          echo 'READ ONLY. 29 Dec new prediction bank preflight; no installation, staging, restart, database changes or messages.'
+          echo 'READ ONLY. 29 Dec 11:30 MSK scheduled holiday delivery check; no installation, staging, restart, database changes or messages.'
