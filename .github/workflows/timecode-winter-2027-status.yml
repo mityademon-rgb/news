@@ -47,6 +47,11 @@ jobs:
           packet=(root/'PROJECT_AI_HANDBOOK.md')
           print('runtime_handbook_present',packet.exists())
           if packet.exists(): print('runtime_handbook_sha',hashlib.sha256(packet.read_bytes()).hexdigest())
+          print('prediction_bank_sha',hashlib.sha256((root/'winter2027/predictions.json').read_bytes()).hexdigest())
+          bank=json.loads((root/'winter2027/predictions.json').read_text());print('prediction_bank_size',len(bank))
+          game=root/'winter2027/winter_2027_game'; print('card_sha',hashlib.sha256((game/'index.html').read_bytes()).hexdigest())
+          music=game/'assets/reveal.mp3'; print('reveal_music',music.is_file(),music.stat().st_size if music.exists() else 0)
+          print('handbook_prediction_lines', [line for line in packet.read_text().splitlines() if 'winter2027' in line.lower() or 'предсказан' in line.lower()][:30] if packet.exists() else [])
           print('transport_features', 'def keyboard_from_telegram(' in (root/'max_transport.py').read_text(), 'def api(' in (root/'max_transport.py').read_text(), 'def multipart(' in (root/'shared_media.py').read_text())
           db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro',uri=True)
           tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -56,6 +61,7 @@ jobs:
           if 'winter_2027_outbox' in tables: print('holiday_outbox',list(db.execute('SELECT key,kind,state,count(*) FROM winter_2027_outbox WHERE day=? GROUP BY key,kind,state',(day,))))
           if 'sent' in tables: print('ordinary_slots',list(db.execute('SELECT slot FROM sent WHERE day=?',(day,))))
           if 'users' in tables: print('eligible_users',db.execute("SELECT count(*) FROM users WHERE enabled=1 AND role!='admin'").fetchone()[0])
+          if 'winter_2027_predictions' in tables: print('predictions_aggregate',list(db.execute('SELECT day,count(*),min(idx),max(idx) FROM winter_2027_predictions GROUP BY day')))
           roles=dict(db.execute('select id,role from users'))
           counts={}
           for key,chat,state in db.execute('select key,chat,state from winter_2027_outbox where day=?',(day,)):
@@ -66,4 +72,4 @@ jobs:
           print('holiday_post_shapes',list(db.execute("SELECT key,kind,(length(body)>0),(keyboard!='null'),state,count(*) FROM winter_2027_outbox WHERE day=? AND key LIKE 'morning:%' GROUP BY key,kind,(length(body)>0),(keyboard!='null'),state",(day,))))
           print('ordinary_pending',db.execute('select count(*) from notification_outbox where day=? and delivered=0',(day,)).fetchone()[0])
           PY
-          echo 'READ ONLY. 29 Dec preflight and delivery check; no installation, staging, restart, database changes or messages.'
+          echo 'READ ONLY. 29 Dec new prediction bank preflight; no installation, staging, restart, database changes or messages.'
