@@ -34,19 +34,22 @@ jobs:
           def collect(sql,args=()):
               try:return [dict(r) for r in db.execute(sql,args).fetchall()]
               except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
-          import hashlib
           root=pathlib.Path('/opt/timecode-bot/timecode-bot')
-          for p in [*root.glob('*.py'),*root.glob('winter2027/*.py')]:
-              ls=p.read_text().splitlines()
-              hits=set()
-              for i,l in enumerate(ls):
-                  if re.search('служебн|от администратора|как администратор|администратор.*фото|фото.*администратор',l,re.I):hits.update(range(i-8,i+9))
-              if p.name=='winter_mode.py':hits.update(range(247,315));hits.update(range(79,107))
-              if p.name=='winter_core.py':hits.update(range(69,77))
-              if hits:
-                  print(p.relative_to(root),hashlib.sha256(p.read_bytes()).hexdigest())
-                  for i in sorted(hits):
-                      if 0<=i<len(ls) and not re.search('secret|token|password|https:|@|[0-9]{6}|api_key',ls[i],re.I):print(i+1,ls[i][:250])
-          print(collect("select status,platform,kind,consent,count(*) n from winter_2027_media where day=date('now','+3 hours') group by 1,2,3,4"))
-          print(collect("select state,count(*) n from winter_2027_outbox group by state"))
+          for p in [root/'server.py',*root.glob('*.py')]:
+           if p.name=='server.py' and p!=root/'server.py':continue
+           ls=p.read_text().splitlines()
+           for i,l in enumerate(ls):
+            if re.search('^def allowed|^ADMINS ?=|winter_mode.install|^def .*broadcast|админ.*рассыл|рассыл.*админ|админ.*отправ|отправ.*админ|как от админ|администратор.*всем',l,re.I):
+             print(p.name,i+1,re.sub(r'\d{5,}','ID',l)[:140] if 'ADMINS =' not in l else 'ADMINS definition')
+             if l.startswith('def allowed') or 'winter_mode.install' in l:
+              for a in ls[i+1:i+9]:
+               if not re.search(r'key|token|password|secret|\d{6}',a,re.I):print(a[:130])
+           if p.name=='server.py':break
+          env=pathlib.Path('/etc/timecode-bot.env').read_text().splitlines()
+          for l in env:
+           if re.fullmatch('[A-Z_]*ADMIN[A-Z_]*',l.split('=')[0]) and 'ID' in l.split('=')[0]:
+            ids=[int(v) for v in re.findall(r'\d+',l.split('=',1)[1]) if int(v)>0]
+            print(l.split('=')[0],len(ids),sum(bool(db.execute('select 1 from users where id=?',(v,)).fetchone()) for v in ids))
+          print(collect("select sql from sqlite_master where name='winter_2027_media'"))
+          print(subprocess.run(['systemctl','show','timecode-bot','-p','WorkingDirectory','-p','ActiveState'],capture_output=True,text=True).stdout)
           PY
