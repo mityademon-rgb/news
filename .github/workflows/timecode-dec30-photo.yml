@@ -34,22 +34,19 @@ jobs:
           def collect(sql,args=()):
               try:return [dict(r) for r in db.execute(sql,args).fetchall()]
               except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
-          print(now)
+          import hashlib
           root=pathlib.Path('/opt/timecode-bot/timecode-bot')
-          def safe(l):return not re.search('secret|token|password|https:|@|[0-9]{6}|api_key|телефон',l,re.I)
-          for p in [root/'PROJECT_AI_HANDBOOK.md',root/'server.py',*root.glob('winter2027/*.py'),*root.glob('*winter*.py')]:
-              if not p.exists():continue
-              print(p.name)
-              for i,l in enumerate(p.read_text().splitlines(),1):
-                  if safe(l) and re.search('winter|ёлк|елоч|конкурс|photo|is_admin|is_teacher|handle_media|^def .*telegram|^def .*message|shared_media',l,re.I):print(i,l[:170])
-          for n in sorted(names):
-              if re.fullmatch('[a-zA-Z0-9_]+',n) and re.search('winter|photo|media|outbox|users|message',n):
-                  cols=[x[1] for x in db.execute('pragma table_info('+n+')')]
-                  print(n,cols)
-                  f=','.join(c for c in cols if c in ('platform','role','delivered','media_type','status','kind','day'))
-                  if f:print(collect('select '+f+',count(*) n from (select * from '+n+' order by rowid desc limit 30) group by '+f))
-          logs=subprocess.run(['journalctl','-u','timecode-bot','--since','-90 minutes','-o','cat'],capture_output=True,text=True).stdout
-          print(collections.Counter(re.findall(r'\b\w+(?:Error|Exception)\b',logs)))
-          for l in logs.splitlines()[-300:]:
-              if 'File "/opt/timecode' in l and safe(l):print(l[:150])
+          for p in [*root.glob('*.py'),*root.glob('winter2027/*.py')]:
+              ls=p.read_text().splitlines()
+              hits=set()
+              for i,l in enumerate(ls):
+                  if re.search('служебн|от администратора|как администратор|администратор.*фото|фото.*администратор',l,re.I):hits.update(range(i-8,i+9))
+              if p.name=='winter_mode.py':hits.update(range(247,315));hits.update(range(79,107))
+              if p.name=='winter_core.py':hits.update(range(69,77))
+              if hits:
+                  print(p.relative_to(root),hashlib.sha256(p.read_bytes()).hexdigest())
+                  for i in sorted(hits):
+                      if 0<=i<len(ls) and not re.search('secret|token|password|https:|@|[0-9]{6}|api_key',ls[i],re.I):print(i+1,ls[i][:250])
+          print(collect("select status,platform,kind,consent,count(*) n from winter_2027_media where day=date('now','+3 hours') group by 1,2,3,4"))
+          print(collect("select state,count(*) n from winter_2027_outbox group by state"))
           PY
