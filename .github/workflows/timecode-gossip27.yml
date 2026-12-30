@@ -1,0 +1,49 @@
+name: TIME CODE Gossip 27
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/timecode-gossip27.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 5}
+      - name: Documentation guard
+        run: bash scripts/check-project-documentation.sh HEAD~1 HEAD && git diff --check HEAD~1 HEAD && git status --short
+      - name: SSH credentials (not logged)
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+      - name: Read live runtime and SQLite aggregates only
+        run: |
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -' <<'PY'
+          import json,sqlite3,datetime,pathlib,collections,urllib.request,subprocess,re
+          from zoneinfo import ZoneInfo
+          now=datetime.datetime.now(ZoneInfo('Europe/Moscow'))
+          db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro',uri=True)
+          db.row_factory=sqlite3.Row
+          names={r[0] for r in db.execute("select name from sqlite_master where type='table'")}
+          def collect(sql,args=()):
+              try:return [dict(r) for r in db.execute(sql,args).fetchall()]
+              except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
+          import hashlib
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          for p in [root/'server.py',root/'winter2027/winter_mode.py',root/'winter2027/winter_core.py']:
+           print(p.name,hashlib.sha256(p.read_bytes()).hexdigest())
+           flag=False
+           for i,l in enumerate(p.read_text().splitlines(),1):
+            if re.match('^(async )?def ',l):flag=bool(re.search('^def (send|conn|_users|_audience|_buttons|_game_button|_is_max|_llm|_ask|_complete|_deliver|active|_ai|_model|_chat|_generate|api|polling|_targets|targets|_safe_send)\\(',l))
+            if flag or re.match('^def ',l) or (p.name=='server.py' and i>1320) or (p.name=='winter_mode.py' and (i<47 or 310<i<365 or i>390 or 208<i<240)):
+             if not re.search(r'secret|token|password|https:|@|[0-9]{6}|api_key|bearer',l,re.I):print(i,l[:230])
+          print(collect("pragma table_info(users)"))
+          print(collect("select sign(id) as platform,count(*) n,count(distinct name) names from users group by 1"))
+          print(collect("select count(*) n from users a join users b on a.name=b.name and a.id>0 and b.id<0"))
+          PY
