@@ -34,13 +34,19 @@ jobs:
           def collect(sql,args=()):
               try:return [dict(r) for r in db.execute(sql,args).fetchall()]
               except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
-          import collections
-          p=pathlib.Path('/var/backups/timecode-gossip27/rules-v1')
-          print(now,collections.Counter((f.name.startswith('-'),f.read_text()) for f in p.iterdir()))
-          for i,l in enumerate(pathlib.Path('/opt/timecode-bot/timecode-bot/shared_media.py').read_text().splitlines(),1):
-           if 45<=i<70:print(i,l)
-          import time,subprocess
+          import hashlib
+          base=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          print([f.name for f in base.parent.glob('*HANDBOOK*')]+[f.name for f in base.glob('*HANDBOOK*')])
+          for f in [base/'server.py',base/'winter2027/gossip27.py',base/'max_transport.py']:
+           print(f.name,hashlib.sha256(f.read_bytes()).hexdigest())
+           for i,l in enumerate(f.read_text().splitlines(),1):
+            if re.search(r'callback\(|callback_query|\.install\(|^def (send|api)\(',l) and 'token' not in l.lower():print(i,l[:180])
           d=pathlib.Path('/var/lib/timecode-bot/gossip27')
+          with sqlite3.connect('file:'+str(d/'game.sqlite')+'?mode=ro',uri=True) as g:
+           print('recent',g.execute("select sign(target),state,count(*),datetime(max(until),'unixepoch','+3 hours') from jobs group by 1,2").fetchall())
+           print('drafts',g.execute('select count(*) from drafts').fetchone())
+          logs=subprocess.run(['journalctl','-u','timecode-bot','--since','-3 hours','-o','cat'],capture_output=True,text=True).stdout
+          print(collections.Counter(re.findall(r'G27 (?:installed|worker \w+)|\w+Error(?=:)|File "[^"]+\.py", line \d+',logs)).most_common(25))
           def inspect():
            with sqlite3.connect("file:"+str(d/'game.sqlite')+'?mode=ro',uri=True) as game:
             print(now,subprocess.check_output(['systemctl','is-active','timecode-bot'],text=True))
