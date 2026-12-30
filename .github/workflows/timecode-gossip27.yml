@@ -34,19 +34,19 @@ jobs:
           def collect(sql,args=()):
               try:return [dict(r) for r in db.execute(sql,args).fetchall()]
               except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
-          import hashlib
           base=pathlib.Path('/opt/timecode-bot/timecode-bot')
-          print([f.name for f in base.parent.glob('*HANDBOOK*')]+[f.name for f in base.glob('*HANDBOOK*')])
-          for f in [base/'server.py',base/'winter2027/gossip27.py',base/'max_transport.py']:
-           print(f.name,hashlib.sha256(f.read_bytes()).hexdigest())
+          for f in [base/'PROJECT_AI_HANDBOOK.md',base.parent/'PROJECT_AI_HANDBOOK.md']:
+           if f.exists():
+            for line in f.read_text().splitlines():
+             if re.search('gossip|сплет|callback',line,re.I) and not re.search(r'key|token|secret|\d{7}',line,re.I):print(line[:250])
+          for f in [base/'server.py',base/'winter2027/gossip27.py',*base.glob('winter2027/*.py'),*base.glob('*.py')]:
+           if '.bak' in f.name:continue
            for i,l in enumerate(f.read_text().splitlines(),1):
-            if re.search(r'callback\(|callback_query|\.install\(|^def (send|api)\(',l) and 'token' not in l.lower():print(i,l[:180])
+            if re.search('выбрать сплетню|запустить сплетню|^ *def send\\(|^ *def callback\\(',l,re.I) or f.name=='server.py' and (158<=i<=170 or 1073<=i<=1088 or 1353<=i<=1374):print(f.name,i,l[:160])
           d=pathlib.Path('/var/lib/timecode-bot/gossip27')
           with sqlite3.connect('file:'+str(d/'game.sqlite')+'?mode=ro',uri=True) as g:
-           print('recent',g.execute("select sign(target),state,count(*),datetime(max(until),'unixepoch','+3 hours') from jobs group by 1,2").fetchall())
-           print('drafts',g.execute('select count(*) from drafts').fetchone())
-          logs=subprocess.run(['journalctl','-u','timecode-bot','--since','-3 hours','-o','cat'],capture_output=True,text=True).stdout
-          print(collections.Counter(re.findall(r'G27 (?:installed|worker \w+)|\w+Error(?=:)|File "[^"]+\.py", line \d+',logs)).most_common(25))
+           print('group',g.execute("""select sign(target),state,case when text like 'Выбирай%' then 'new' when text like '🎄 Новогодняя%' then 'menu' when text like '%Пришли текст%' then 'genre' when text like '%Главный%' then 'rank' else 'other' end k,count(*),max(datetime(until,'unixepoch','+3 hours')) from jobs group by 1,2,3""").fetchall())
+           print('last',g.execute("select sign(target),state,datetime(until,'unixepoch','+3 hours'),length(text),length(kb),target=(select origin from rounds where slot='first') from jobs order by id desc limit 24").fetchall())
           def inspect():
            with sqlite3.connect("file:"+str(d/'game.sqlite')+'?mode=ro',uri=True) as game:
             print(now,subprocess.check_output(['systemctl','is-active','timecode-bot'],text=True))
