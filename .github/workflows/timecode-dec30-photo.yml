@@ -1,0 +1,55 @@
+name: TIME CODE December 30 photo
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/timecode-dec30-photo.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 5}
+      - name: Documentation guard
+        run: bash scripts/check-project-documentation.sh HEAD~1 HEAD && git diff --check HEAD~1 HEAD && git status --short
+      - name: SSH credentials (not logged)
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+      - name: Read live runtime and SQLite aggregates only
+        run: |
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -' <<'PY'
+          import json,sqlite3,datetime,pathlib,collections,urllib.request,subprocess,re
+          from zoneinfo import ZoneInfo
+          now=datetime.datetime.now(ZoneInfo('Europe/Moscow'))
+          db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro',uri=True)
+          db.row_factory=sqlite3.Row
+          names={r[0] for r in db.execute("select name from sqlite_master where type='table'")}
+          def collect(sql,args=()):
+              try:return [dict(r) for r in db.execute(sql,args).fetchall()]
+              except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
+          print(now)
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          def safe(l):return not re.search('secret|token|password|https:|@|[0-9]{6}|api_key|телефон',l,re.I)
+          for p in [root/'PROJECT_AI_HANDBOOK.md',root/'server.py',*root.glob('winter2027/*.py'),*root.glob('*winter*.py')]:
+              if not p.exists():continue
+              print(p.name)
+              for i,l in enumerate(p.read_text().splitlines(),1):
+                  if safe(l) and re.search('winter|ёлк|елоч|конкурс|photo|is_admin|is_teacher|handle_media|^def .*telegram|^def .*message|shared_media',l,re.I):print(i,l[:170])
+          for n in sorted(names):
+              if re.fullmatch('[a-zA-Z0-9_]+',n) and re.search('winter|photo|media|outbox|users|message',n):
+                  cols=[x[1] for x in db.execute('pragma table_info('+n+')')]
+                  print(n,cols)
+                  f=','.join(c for c in cols if c in ('platform','role','delivered','media_type','status','kind','day'))
+                  if f:print(collect('select '+f+',count(*) n from (select * from '+n+' order by rowid desc limit 30) group by '+f))
+          logs=subprocess.run(['journalctl','-u','timecode-bot','--since','-90 minutes','-o','cat'],capture_output=True,text=True).stdout
+          print(collections.Counter(re.findall(r'\b\w+(?:Error|Exception)\b',logs)))
+          for l in logs.splitlines()[-300:]:
+              if 'File "/opt/timecode' in l and safe(l):print(l[:150])
+          PY
