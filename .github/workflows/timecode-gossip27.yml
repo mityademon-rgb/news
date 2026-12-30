@@ -38,17 +38,36 @@ jobs:
           base=pathlib.Path('/opt/timecode-bot/timecode-bot')
           logs=subprocess.run(['journalctl','-u','timecode-bot','--since','-100 minutes','-o','cat'],capture_output=True,text=True).stdout
           print('log types',collections.Counter(re.findall(r'^(Update:|Poll:|G27|Telegram|API|MAX|Traceback|Exception|HTTP)',logs,re.M)))
-          for l in set(l for l in logs.splitlines() if l.startswith(('Update:','Poll:'))):
-           print('error',re.sub(r'[^a-zA-Z :._]','',re.sub(r'[\w-]{16,}', '',l))[:100])
-          pid=subprocess.check_output(['systemctl','show','-p','MainPID','--value','timecode-bot'],text=True).strip()
-          print('threads',collections.Counter((p/'wchan').read_text() for p in pathlib.Path('/proc',pid,'task').iterdir()))
-          for i,l in enumerate((base/'server.py').read_text().splitlines(),1):
-           if 141<=i<=157 or 1142<=i<=1165:print(i,l)
-          for f in [base/'admin_controls.py',base/'teacher_mode.py']:
-           for i,l in enumerate(f.read_text().splitlines(),1):
-            if (12<=i<25 if f.name.startswith('admin') else 169<=i<=182):print(i,l)
-          print('enabled',pathlib.Path('/var/lib/timecode-bot/gossip27/enabled').exists())
-          print('tables',sorted(n for n in names if 'user' in n or 'log' in n))
+          import sys,shlex,tempfile,types,time
+          sys.path.insert(0,str(base))
+          for line in pathlib.Path('/etc/timecode-bot.env').read_text().splitlines():
+           if '=' in line and not line.startswith('#'):
+            k,v=line.split('=',1)
+            if k.strip().isidentifier():os.environ[k.strip()]=v.strip().strip("'").strip('"')
+          for l in (base/'server.py').read_text().splitlines():
+           if re.match('^(TOKEN|MAX_TOKEN|ADMINS) *=',l):print(re.findall(r"['\"]([A-Z_]+)['\"]",l))
+          print('transport',re.findall(r'Telegram: \w+ transport code \d+',logs))
+          import max_transport as mx
+          try:
+           r=mx.api('GET','/subscriptions',os.environ['MAX_BOT_TOKEN'])
+           print('subscriptions',[(x.get('update_types'),'/tc/' in x.get('url','')) for x in r.get('subscriptions',[])])
+          except Exception as e: print('max check',type(e).__name__)
+          try:
+           r=json.loads(urllib.request.urlopen('https://api.telegram.org/bot'+os.environ['BOT_TOKEN']+'/getWebhookInfo',timeout=8).read())['result']
+           print('tg pending',r.get('pending_update_count'),bool(r.get('url')))
+          except Exception as e:print('tg check',type(e).__name__)
+          from winter2027 import gossip27 as game
+          with tempfile.TemporaryDirectory() as tmp:
+           game.DIR=pathlib.Path(tmp)
+           (game.DIR/'enabled').touch()
+           game.threading=types.SimpleNamespace(Thread=lambda **kw:types.SimpleNamespace(start=lambda:None))
+           scope=dict(api=lambda *a:None,bot_message=lambda m:None,callback=lambda q:None)
+           game.install(scope,types.SimpleNamespace(active=lambda t:True))
+           game.audience=lambda:{u:(u,'Test') for u in (1,-1)}
+           for u in (1,-1):
+            for cmd in ('menu','new','genre:0','cancel','rank'):
+             scope['callback'](dict(id='max' if u<0 else 'mock',data='g27:'+cmd,**{'from':{'id':u},'message':{'chat':{'id':u}}}))
+           with game.connect() as c:print('isolated callbacks',c.execute('select count(*) from jobs').fetchone()[0])
           d=pathlib.Path('/var/lib/timecode-bot/gossip27')
           def inspect():
            with sqlite3.connect("file:"+str(d/'game.sqlite')+'?mode=ro',uri=True) as game:
