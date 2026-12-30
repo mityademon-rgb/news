@@ -34,22 +34,59 @@ jobs:
           def collect(sql,args=()):
               try:return [dict(r) for r in db.execute(sql,args).fetchall()]
               except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
+          import os,shutil,tempfile,ast,time
           root=pathlib.Path('/opt/timecode-bot/timecode-bot')
-          for p in [root/'server.py',*root.glob('*.py')]:
-           if p.name=='server.py' and p!=root/'server.py':continue
-           ls=p.read_text().splitlines()
-           for i,l in enumerate(ls):
-            if re.search('^def allowed|^ADMINS ?=|winter_mode.install|^def .*broadcast|админ.*рассыл|рассыл.*админ|админ.*отправ|отправ.*админ|как от админ|администратор.*всем',l,re.I):
-             print(p.name,i+1,re.sub(r'\d{5,}','ID',l)[:140] if 'ADMINS =' not in l else 'ADMINS definition')
-             if l.startswith('def allowed') or 'winter_mode.install' in l:
-              for a in ls[i+1:i+9]:
-               if not re.search(r'key|token|password|secret|\d{6}',a,re.I):print(a[:130])
-           if p.name=='server.py':break
-          env=pathlib.Path('/etc/timecode-bot.env').read_text().splitlines()
-          for l in env:
-           if re.fullmatch('[A-Z_]*ADMIN[A-Z_]*',l.split('=')[0]) and 'ID' in l.split('=')[0]:
-            ids=[int(v) for v in re.findall(r'\d+',l.split('=',1)[1]) if int(v)>0]
-            print(l.split('=')[0],len(ids),sum(bool(db.execute('select 1 from users where id=?',(v,)).fetchone()) for v in ids))
-          print(collect("select sql from sqlite_master where name='winter_2027_media'"))
-          print(subprocess.run(['systemctl','show','timecode-bot','-p','WorkingDirectory','-p','ActiveState'],capture_output=True,text=True).stdout)
+          p=root/'winter2027/winter_mode.py'
+          src=p.read_text()
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='f3fbf65f446674a4513aca47ba0c37b3fc11051ea1fcdf889e002fa15288ffdb'
+          anchor="  if not active(S['now']()) or uid in S['ADMINS']:return old_message(msg)"
+          assert src.count(anchor)==1
+          extra="""  if uid in S['ADMINS'] and uid>0 and msg.get('photo') and active(S['now']()) and msg['chat'].get('id')==uid:
+             cap=(msg.get('caption') or '').strip().split(None,1)
+             if cap and cap[0]=='/all' and not msg.get('media_group_id'):
+              return old_message(dict(msg,caption=cap[1] if len(cap)>1 else '',caption_entities=[]))
+             _accept(msg,uid,S['now']())
+             return
+          """
+          new=src.replace(anchor,extra+anchor)
+          compile(new,str(p),'exec')
+          fn=next(x for x in ast.walk(ast.parse(new)) if isinstance(x,ast.FunctionDef) and x.name=='message')
+          calls=[]
+          S={'ADMINS':{1},'now':lambda:now,'allowed':lambda u:True}
+          scope=dict(S=S,active=lambda n:True,_accept=lambda m,u,n:calls.append('photo') or True,old_message=lambda m:calls.append(('old',m.get('caption'))))
+          exec(compile(ast.Module(body=[fn],type_ignores=[]),'test','exec'),scope)
+          def test(want,uid=1,**kw):
+           m={'from':{'id':uid},'chat':{'id':uid,'type':'private'},'photo':[{}]}
+           m.update(kw);calls.clear();scope['message'](m);assert calls==[want],calls
+          test('photo');test('photo',caption='ёлка');test('photo',uid=2);test(('old','Всем'),caption='/all Всем');test('photo',caption='/all',media_group_id='group');test(('old',None),photo=None,text='x')
+          scope['active']=lambda n:False
+          test(('old',None))
+          print('routing tests passed')
+          backup=pathlib.Path('/var/backups/timecode-photo-20261230')
+          backup.mkdir(mode=0o700,exist_ok=True)
+          b=backup/'winter_mode.py'
+          assert not b.exists()
+          shutil.copy2(p,b)
+          def put(data):
+           with tempfile.NamedTemporaryFile(dir=p.parent,delete=False) as f:
+            f.write(data);os.fchmod(f.fileno(),p.stat().st_mode&0o777);os.fchown(f.fileno(),p.stat().st_uid,p.stat().st_gid)
+           os.replace(f.name,p)
+          def restart():
+           subprocess.run(['systemctl','restart','timecode-bot'],check=True,timeout=60)
+           for i in range(15):
+            time.sleep(1)
+            try:
+             with urllib.request.urlopen('http://127.0.0.1:8097/health',timeout=2) as r:
+              if r.status==200:return
+            except Exception:pass
+           raise RuntimeError('health')
+          assert p.read_text()==src
+          try:
+           put(new.encode());restart();time.sleep(3)
+           assert subprocess.run(['systemctl','is-active','timecode-bot']).returncode==0 and p.read_text()==new
+           print('updated health 200')
+          except Exception:
+           put(b.read_bytes());print('rolled back');restart();raise
+          print(collect("select state,count(*) n from winter_2027_outbox group by state"))
+          print(collect("select platform,count(*) n from winter_2027_media group by platform"))
           PY
