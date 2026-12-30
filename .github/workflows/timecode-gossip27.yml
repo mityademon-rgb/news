@@ -22,9 +22,14 @@ jobs:
           printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
           chmod 600 ~/.ssh/timecode
           ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
-      - name: Read live runtime and SQLite aggregates only
+      - name: Send illustrated instructions once to confirmed round recipients
         run: |
-          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -' <<'PY'
+          test "$(git hash-object ops/gossip27/cover.jpg)" = "07c1a818260dd5a3335a043537b627c626b9da75"
+          {
+          printf 'art="'
+          base64 -w0 ops/gossip27/cover.jpg
+          echo '"'
+          cat <<'PY'
           import json,sqlite3,datetime,pathlib,collections,urllib.request,subprocess,re
           from zoneinfo import ZoneInfo
           now=datetime.datetime.now(ZoneInfo('Europe/Moscow'))
@@ -34,25 +39,57 @@ jobs:
           def collect(sql,args=()):
               try:return [dict(r) for r in db.execute(sql,args).fetchall()]
               except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
-          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
-          for p in [root/'winter2027/winter_mode.py',root/'shared_media.py',root/'max_transport.py',root/'server.py']:
-           print(p.name)
-           for i,l in enumerate(p.read_text().splitlines(),1):
-            if (p.name=='winter_mode.py' and 182<=i<=205) or (p.name=='shared_media.py' and (l.startswith('def ') or l.startswith('import ') or 'S[' in l)) or (p.name=='max_transport.py' and 54<=i<=72) or (p.name=='server.py' and i<75 and 'TOKEN' in l):
-             if not re.search('[0-9]{6}|[A-Za-z0-9_-]{35}',l):print(i,l[:200])
-          print([l.split('=')[0] for l in pathlib.Path('/etc/timecode-bot.env').read_text().splitlines() if 'TOKEN' in l.split('=')[0]])
-          import time,subprocess
+          import os,sys,time,base64,shlex,collections
+          sys.path.insert(0,'/opt/timecode-bot/timecode-bot')
+          import shared_media as media,max_transport as mx
+          for l in pathlib.Path('/etc/timecode-bot.env').read_text().splitlines():
+           k,_,v=l.partition('=')
+           if k in ('BOT_TOKEN','MAX_BOT_TOKEN','MAX_CA_FILE','TELEGRAM_CA_FILE') and v.strip():os.environ[k]=shlex.split(v)[0]
+          tg=os.environ['BOT_TOKEN'];mt=os.environ['MAX_BOT_TOKEN']
+          raw=base64.b64decode(art)
+          assert raw.startswith(b'\xff\xd8') and len(raw)>10000
+          rules="🎄 НОВОГОДНЯЯ СПЛЕТНЯ • Как играть\n\nРебята, это Кими! В нашей редакции открылась вакансия главного сплетника. Берём за чувство юмора 😉\n\n💬 Как ответить?\nНажми «Моя версия» под вопросом. За 7 минут пришли мне в личку одну смешную или новогоднюю версию до 180 знаков, без подписи. Проверь текст и нажми «Да, в игру». Передумал? Повтори эти шаги, я заменю ответ. Весь раунд длится 30 минут.\n\n🤫 Кто может начать?\nЛюбой из вас! Жми «Пустить сплетню». Придумай слух, задай неудобный вопрос или начни новость, которую остальные продолжат. Пришли текст и нажми «Да, в игру». Если раунд уже идёт, твой вопрос встанет в очередь.\n\n🏆 Кто победит?\nАвтор сам не отвечает. Он получит версии без имён и за 15 минут выберет лучшую. Если не успеет, выберу я. В финале покажу все ответы с именами. За победу — балл в рейтинге!\n\nШутим так, чтобы герой истории тоже смеялся. Чужие секреты оставляем за кадром.\n\nМеню — /gossip"
+          assert len(rules.encode('utf-16-le'))<2048
           d=pathlib.Path('/var/lib/timecode-bot/gossip27')
-          def inspect():
-           with sqlite3.connect("file:"+str(d/'game.sqlite')+'?mode=ro',uri=True) as game:
-            print(now,subprocess.check_output(['systemctl','is-active','timecode-bot'],text=True))
-            print('health',urllib.request.urlopen('http://127.0.0.1:8097/health',timeout=4).status)
-            print('rounds',game.execute("select id,status,datetime(start,'unixepoch','+3 hours'),datetime(deadline,'unixepoch','+3 hours'),origin>0 from rounds order by id desc limit 3").fetchall())
-            print('delivery',game.execute("select sign(target),state,count(*) from jobs group by 1,2").fetchall())
-            print('admin',game.execute("select state from jobs where target=(select origin from rounds where slot='first') limit 1").fetchone())
-            print('answers',game.execute("select count(*) from answers").fetchone())
-            print('pending holiday',collect("select count(*) n from winter_2027_outbox where state='pending'"))
-            logs=subprocess.run(['journalctl','-u','timecode-bot','--since','-5 minutes','-o','cat'],capture_output=True,text=True).stdout
-            print(re.findall(r'G27 (?:installed|worker \w+|probe \w+)|\w+Error(?=:)',logs)[-10:])
-          inspect()
+          assert (d/'enabled').exists()
+          game=sqlite3.connect('file:'+str(d/'game.sqlite')+'?mode=ro',uri=True)
+          r=game.execute("select id,origin,deadline,status from rounds where slot='first'").fetchone()
+          targets=[j[0] for j in game.execute("select distinct target from jobs where text like '🎄 НОВОГОДНЯЯ СПЛЕТНЯ №1%' and state='sent'") if db.execute('select 1 from users where id=? and enabled=1',(j[0],)).fetchone()]
+          assert r and r[1] in targets and 1<len(targets)<=25
+          os.umask(0o077)
+          p=pathlib.Path('/var/backups/timecode-gossip27/rules-v1')
+          p.mkdir(exist_ok=True,mode=0o700)
+          def button(label,action):return [{'text':label,'callback_data':'g27:'+action}]
+          def kb(u):
+           return ([button('💬 Моя версия','answer:1')] if r[3]=='open' and time.time()<r[2]-30 and u!=r[1] else [button('🎄 Открыть игру','menu')])+[button('🤫 Пустить сплетню','new'),button('🏆 Рейтинг','rank')]
+          def upload():
+           e=mx.api('POST','/uploads?type=image',mt)
+           data,h=media.multipart({},'data',raw);h['Authorization']=mt
+           z=json.loads(media.request(e['url'],data,h))
+           return z.get('token') or next(x['token'] for x in z['photos'].values() if x.get('token'))
+          token=None
+          if any(u<0 and not (p/str(u)).exists() for u in targets):
+           try:token=upload();time.sleep(3)
+           except Exception as e:print('upload failed',type(e).__name__)
+          def send(u):
+           if u>0:
+            data,h=media.multipart({'chat_id':u,'caption':rules,'reply_markup':json.dumps({'inline_keyboard':kb(u)},ensure_ascii=False)},'photo',raw)
+            res=json.loads(media.request('https://api.telegram.org/bot'+tg+'/sendPhoto',data,h,telegram=True))
+            return bool(res.get('ok') and res.get('result',{}).get('photo'))
+           res=mx.api('POST','/messages?user_id='+str(-u),mt,{'text':rules,'attachments':[{'type':'image','payload':{'token':token}},{'type':'inline_keyboard','payload':{'buttons':mx.keyboard_from_telegram(kb(u))}}]})
+           return bool(res.get('message') or res.get('body'))
+          counts=collections.Counter()
+          for u in sorted(targets,key=lambda u:(u!=r[1],u<0)):
+           f=p/str(u)
+           if u<0 and not token and not f.exists():continue
+           if not f.exists():
+            f.touch(exist_ok=False)
+            try:state='sent' if send(u) else 'unknown'
+            except Exception as e:state='error-'+str(getattr(e,'code',type(e).__name__))
+            f.write_text(state)
+            time.sleep(.17)
+           counts[('TG' if u>0 else 'MAX',f.read_text())]+=1
+          print('rules deliveries',counts,'admin',(p/str(r[1])).read_text(),'eligible',len(targets))
+          print('game',r[3],game.execute('select count(*) from answers where r=1').fetchone()[0])
           PY
+          } | ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -'
