@@ -34,14 +34,10 @@ jobs:
           def collect(sql,args=()):
               try:return [dict(r) for r in db.execute(sql,args).fetchall()]
               except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
-          import os,subprocess
-          d=pathlib.Path('/var/lib/timecode-bot/gossip27')
+          import subprocess
+          print(subprocess.check_output(['systemctl','show','timecode-bot','-p','ReadWritePaths','-p','MainPID'],text=True))
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          for i,l in enumerate((root/'max_transport.py').read_text().splitlines(),1):
+           if 123<=i<144 and not re.search('token|http:|https:',l,re.I):print(i,l)
           print(now)
-          print(subprocess.check_output(['systemctl','show','timecode-bot','-p','User','-p','Group','-p','ProtectSystem'],text=True))
-          os.umask(0o077)
-          d.mkdir(mode=0o700,exist_ok=True)
-          assert not (d/'enabled').exists()
-          key=d/'bank.pem'
-          if not key.exists():subprocess.run(['openssl','genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:3072','-out',str(key)],check=True,stderr=subprocess.DEVNULL)
-          print(subprocess.check_output(['openssl','pkey','-in',str(key),'-pubout'],text=True))
           PY
