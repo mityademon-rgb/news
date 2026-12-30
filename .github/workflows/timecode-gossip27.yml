@@ -34,11 +34,14 @@ jobs:
           def collect(sql,args=()):
               try:return [dict(r) for r in db.execute(sql,args).fetchall()]
               except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
-          print(collect('pragma table_info(kimi_alias)'))
-          print(collect('select count(*) n from kimi_alias'))
-          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
-          for p in root.glob('*.py'):
-           for i,l in enumerate(p.read_text().splitlines(),1):
-            if ('kimi_alias' in l or 'def canonical' in l or (p.name=='ai_provider.py' and 72<=i<=92)) and not re.search(r'secret|password|https:|@|[0-9]{6}|api_key|bearer',l,re.I):print(p.name,i,l[:200])
-          print(collect("select count(distinct chat) n from winter_2027_outbox where state='sent' and day=date('now','+3 hours') and cast(chat as integer) in (select id from users where role='admin')"))
+          import os,subprocess
+          d=pathlib.Path('/var/lib/timecode-bot/gossip27')
+          print(now)
+          print(subprocess.check_output(['systemctl','show','timecode-bot','-p','User','-p','Group','-p','ProtectSystem'],text=True))
+          os.umask(0o077)
+          d.mkdir(mode=0o700,exist_ok=True)
+          assert not (d/'enabled').exists()
+          key=d/'bank.pem'
+          if not key.exists():subprocess.run(['openssl','genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:3072','-out',str(key)],check=True,stderr=subprocess.DEVNULL)
+          print(subprocess.check_output(['openssl','pkey','-in',str(key),'-pubout'],text=True))
           PY
