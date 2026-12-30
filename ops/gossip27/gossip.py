@@ -127,7 +127,7 @@ def handle(c,a,u,cmd,body=None):
   return reply('🏆 Главный сплетник TIME:CODE\n'+('\n'.join(name(a,v[0])+' — '+str(v[1]) for v in top) or 'Пока ни одной победы.'),MENU)
  if cmd=='new':
   clear()
-  return reply('Выбирай жанр. Вопрос увидит вся команда. Шутим доброжелательно, без личных секретов.',[key(v,'genre:'+str(k)) for k,v in enumerate(TITLES)]+BACK)
+  return reply('Выбирай жанр кнопкой или командой. /g1 — слух, /g2 — вопрос, /g3 — новость. Вопрос увидит вся команда. Шутим доброжелательно, без личных секретов.',[key(v,'genre:'+str(k)) for k,v in enumerate(TITLES)]+BACK)
  if re.fullmatch('genre:[012]',cmd):
   n=int(cmd[-1]);draft('q',n)
   return reply(TITLES[n]+'\n'+['Придумай смешное происшествие. Спроси, как так вышло.','Задай вопрос, на который хочется ответить с юмором.','Начни новость и оставь финал команде.'][n]+' Пришли текст до 180 знаков одним сообщением за 7 минут.',BACK)
@@ -153,7 +153,7 @@ def handle(c,a,u,cmd,body=None):
   import secrets
   tag=secrets.token_hex(5)
   draft(d['action'][0]+tag,d['n'],body)
-  return reply('Отправить в игру?\n\n'+esc(body)+'\n\nПосле проверки '+('вопрос увидят участники.' if d['action'][0]=='q' else 'эта версия заменит предыдущую. В финале покажу имя.'),[key('Да, в игру','ok:'+tag)]+BACK)
+  return reply('Отправить в игру? Подтвердить можно командой /gyes.\n\n'+esc(body)+'\n\nПосле проверки '+('вопрос увидят участники.' if d['action'][0]=='q' else 'эта версия заменит предыдущую. В финале покажу имя.'),[key('Да, в игру','ok:'+tag)]+BACK)
  if cmd.startswith('ok:'):
   if not d or not d['body'] or d['action'][1:]!=cmd[3:]:return reply('Черновик уже обработан или устарел.',MENU)
   clear();act=d['action'][0]
@@ -182,9 +182,10 @@ def submit(a,u,task):
   say('Вопрос принят. Номер в очереди — '+str(one(c,"select count(*) from rounds where status='queue'")[0])+'. Стартуем с 9 до 22 мск.')
 def route(u,cmd,body=None):
  a=audience()
- if u not in a:return
+ if u not in a:return False
  with connect() as c:task=handle(c,a,u,cmd,body)
  if task:threading.Thread(target=submit,args=(a,u,task),daemon=True).start()
+ return True
 def judge(r):
  with connect() as c:rows=versions(c,r['id'])
  if len(rows)==1:pos=1
@@ -208,6 +209,7 @@ def drain(a):
   n=j['tries']+1
   state='sent' if res.get('ok') else 'unreachable' if res.get('error_code') in (400,403,404) else 'failed' if n>=3 else 'pending'
   with connect() as c:c.execute('update jobs set state=?,tries=?,due=? where id=?',(state,n,t+15*n,j['id']))
+  if j['until']<=t+300:print('G27 delivery','tg' if j['target']>0 else 'max',state,flush=True)
   time.sleep(.09)
 def run():
  last=0;nextjudge=0;a={}
@@ -237,6 +239,11 @@ def install(scope,mode):
  def message(m):
   chat=m.get('chat') or {};u=(m.get('from') or {}).get('id');s=(m.get('text') or '').strip()
   if not s or chat.get('type')!='private' or chat.get('id')!=u or m.get('photo') or m.get('video') or not active():return old(m)
+  if s.lower() in ('/g1','/g2','/g3'):return route(u,'genre:'+str(int(s[-1])-1))
+  if s.lower()=='/gyes':
+   with connect() as c:d=one(c,"select action from drafts where uid=? and expires>? and body!=''",u,clock())
+   return route(u,'ok:'+d['action'][1:] if d else 'menu')
+  if s.lower() in ('/gnew','пустить сплетню','запустить сплетню','выбрать сплетню'):return route(u,'new')
   if s.lower() in ('/gossip','сплетня','новогодняя сплетня','/gcancel'):return route(u,'cancel' if s.lower()=='/gcancel' else 'menu')
   if not s.startswith('/'):
    with connect() as c:d=one(c,"select 1 from drafts where uid=? and expires>? and body=''",u,clock())
@@ -246,8 +253,28 @@ def install(scope,mode):
   data=q.get('data') or ''
   if not data.startswith('g27:'):return cb(q)
   u=(q.get('from') or {}).get('id')
-  if q.get('id')!='max':S['api']('answerCallbackQuery',{'callback_query_id':q.get('id')})
-  if active() and u and (((q.get('message') or {}).get('chat') or {}).get('id')==u):return route(u,data[4:])
+  platform='max' if q.get('id')=='max' else 'tg'
+  cmd=data[4:]
+  kind=cmd.split(':',1)[0]
+  if kind not in ('new','menu','rank','genre','cancel','answer','pick','ok'):kind='unknown'
+  chat=((q.get('message') or {}).get('chat') or {}).get('id')
+  result='private'
+  try:
+   if u and str(chat)==str(u):
+    result='disabled'
+    if active():
+     result='unknown' if kind=='unknown' else ('queued' if route(int(u),cmd) else 'excluded')
+  except Exception as error:
+   result='error'
+   print('G27 callback error',type(error).__name__,flush=True)
+  print('G27 tap',platform,kind,result,flush=True)
+  if platform=='tg':
+   notice={'private':'Открой личный чат с ботом.','disabled':'Игра сейчас закрыта.','excluded':'Этот аккаунт не подключён к игре.','error':'Не удалось принять нажатие. Попробуй /gossip','unknown':'Открой /gossip заново.'}
+   payload={'callback_query_id':q.get('id'),'text':notice.get(result,'Принято')}
+   def ack():
+    try:S['api']('answerCallbackQuery',payload)
+    except Exception:print('G27 ack error',flush=True)
+   threading.Thread(target=ack,daemon=True).start()
  scope.update(bot_message=message,callback=callback)
  threading.Thread(target=run,daemon=True,name='G27').start()
  print('G27 installed',flush=True)

@@ -22,41 +22,21 @@ jobs:
           printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
           chmod 600 ~/.ssh/timecode
           ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
-      - name: Read live runtime and SQLite aggregates only
+      - name: Verify buttons and install guarded update
         run: |
-          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -' <<'PY'
-          import json,sqlite3,datetime,pathlib,collections,urllib.request,subprocess,re
-          from zoneinfo import ZoneInfo
-          now=datetime.datetime.now(ZoneInfo('Europe/Moscow'))
-          db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro',uri=True)
-          db.row_factory=sqlite3.Row
-          names={r[0] for r in db.execute("select name from sqlite_master where type='table'")}
-          def collect(sql,args=()):
-              try:return [dict(r) for r in db.execute(sql,args).fetchall()]
-              except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
-          import os,urllib.error
-          base=pathlib.Path('/opt/timecode-bot/timecode-bot')
-          logs=subprocess.run(['journalctl','-u','timecode-bot','--since','-100 minutes','-o','cat'],capture_output=True,text=True).stdout
-          print('log types',collections.Counter(re.findall(r'^(Update:|Poll:|G27|Telegram|API|MAX|Traceback|Exception|HTTP)',logs,re.M)))
-          import sys,shlex,tempfile,types,time
-          sys.path.insert(0,str(base))
-          for line in pathlib.Path('/etc/timecode-bot.env').read_text().splitlines():
-           if '=' in line and not line.startswith('#'):
-            k,v=line.split('=',1)
-            if k.strip().isidentifier():os.environ[k.strip()]=v.strip().strip("'").strip('"')
-          for l in (base/'server.py').read_text().splitlines():
-           if re.match('^(TOKEN|MAX_TOKEN|ADMINS) *=',l):print(re.findall(r"['\"]([A-Z_]+)['\"]",l))
-          print('transport',re.findall(r'Telegram: \w+ transport code \d+',logs))
-          import max_transport as mx
-          try:
-           r=mx.api('GET','/subscriptions',os.environ['MAX_BOT_TOKEN'])
-           print('subscriptions',[(x.get('update_types'),'/tc/' in x.get('url','')) for x in r.get('subscriptions',[])])
-          except Exception as e: print('max check',type(e).__name__)
-          try:
-           r=json.loads(urllib.request.urlopen('https://api.telegram.org/bot'+os.environ['BOT_TOKEN']+'/getWebhookInfo',timeout=8).read())['result']
-           print('tg pending',r.get('pending_update_count'),bool(r.get('url')))
-          except Exception as e:print('tg check',type(e).__name__)
-          from winter2027 import gossip27 as game
+          {
+          echo 'import base64'
+          printf 'source=base64.b64decode("'
+          base64 -w0 ops/gossip27/gossip.py
+          echo '")'
+          cat <<'PY'
+          import os,sys,sqlite3,subprocess,urllib.request,types,pathlib,tempfile,shutil,hashlib,time
+          from pathlib import Path
+          base=Path('/opt/timecode-bot/timecode-bot')
+          live=base/'winter2027/gossip27.py'
+          assert hashlib.sha256(live.read_bytes()).hexdigest()=='5cd1f27d78af9df253aa1c8440f4cbdd21c44258d9223836db07cf1bc5423846'
+          game=types.ModuleType('test_game')
+          exec(compile(source,'gossip27.py','exec'),game.__dict__)
           with tempfile.TemporaryDirectory() as tmp:
            game.DIR=pathlib.Path(tmp)
            (game.DIR/'enabled').touch()
@@ -67,18 +47,45 @@ jobs:
            for u in (1,-1):
             for cmd in ('menu','new','genre:0','cancel','rank'):
              scope['callback'](dict(id='max' if u<0 else 'mock',data='g27:'+cmd,**{'from':{'id':u},'message':{'chat':{'id':u}}}))
+            for msg in ('/gnew','/g1','test','/gcancel','/g2','/gcancel','/g3','/gcancel'):
+             scope['bot_message']({'chat':{'id':u,'type':'private'},'from':{'id':u},'text':msg})
+           with game.connect() as c:assert c.execute('select count(*) from jobs').fetchone()[0]==26
            with game.connect() as c:print('isolated callbacks',c.execute('select count(*) from jobs').fetchone()[0])
-          d=pathlib.Path('/var/lib/timecode-bot/gossip27')
-          def inspect():
-           with sqlite3.connect("file:"+str(d/'game.sqlite')+'?mode=ro',uri=True) as game:
-            print(now,subprocess.check_output(['systemctl','is-active','timecode-bot'],text=True))
-            print('health',urllib.request.urlopen('http://127.0.0.1:8097/health',timeout=4).status)
-            print('rounds',game.execute("select id,status,datetime(start,'unixepoch','+3 hours'),datetime(deadline,'unixepoch','+3 hours'),origin>0 from rounds order by id desc limit 3").fetchall())
-            print('delivery',game.execute("select sign(target),state,count(*) from jobs group by 1,2").fetchall())
-            print('admin',game.execute("select state from jobs where target=(select origin from rounds where slot='first') limit 1").fetchone())
-            print('answers',game.execute("select count(*) from answers").fetchone())
-            print('pending holiday',collect("select count(*) n from winter_2027_outbox where state='pending'"))
-            logs=subprocess.run(['journalctl','-u','timecode-bot','--since','-5 minutes','-o','cat'],capture_output=True,text=True).stdout
-            print(re.findall(r'G27 (?:installed|worker \w+|probe \w+)|\w+Error(?=:)',logs)[-10:])
-          inspect()
+          d=Path('/var/lib/timecode-bot/gossip27')
+          def check():
+           with sqlite3.connect('file:'+str(d/'game.sqlite')+'?mode=ro',uri=True) as c:
+            print('queues',c.execute("select sign(target),state,count(*) from jobs group by 1,2").fetchall())
+            assert not c.execute("select 1 from jobs where state in ('pending','sending')").fetchone()
+            assert not c.execute("select 1 from rounds where status in ('judge','vote','open')").fetchone()
+          check()
+          backup=Path('/var/backups/timecode-gossip27')/('buttons-'+str(int(time.time())))
+          backup.mkdir(mode=0o700)
+          shutil.copy2(live,backup/live.name)
+          tmp=live.with_suffix('.buttons.tmp')
+          def restart():
+           subprocess.run(['systemctl','restart','timecode-bot'],check=True,timeout=40)
+           for i in range(15):
+            time.sleep(1)
+            try:
+             if urllib.request.urlopen('http://127.0.0.1:8097/health',timeout=3).status==200:break
+            except Exception:pass
+           else:raise RuntimeError('health')
+           pid=subprocess.check_output(['systemctl','show','-p','MainPID','--value','timecode-bot'],text=True).strip()
+           logs=subprocess.check_output(['journalctl','-u','timecode-bot','_PID='+pid,'-o','cat','-n','100'],text=True)
+           assert 'G27 installed' in logs
+           print('health 200, installed',hashlib.sha256(live.read_bytes()).hexdigest())
+          shutil.copy2(live,tmp)
+          tmp.write_bytes(source)
+          try:
+           tmp.replace(live)
+           restart()
+           assert live.read_bytes()==source
+          except Exception:
+           shutil.copy2(backup/live.name,tmp)
+           tmp.replace(live)
+           restart()
+           raise
+          print('backup',backup)
+          check()
           PY
+          } | ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -'
