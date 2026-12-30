@@ -1,5 +1,9 @@
 ## 2026-12-30 — Telegram фото
 
+Исправлен импорт hashlib в проверке SHA до записи. Повтор тестов и установки маршрута фото с тем же резервом и автооткатом. Guard и diff-check перед SSH, результат в Actions. Откат workflow через revert.
+
+## 2026-12-30 — Telegram фото
+
 Telegram зимой: личные фото администратора в фотоохоту, /all для одного служебного фото. Тесты без отправки, резерв /var/backups/timecode-photo-20261230/winter_mode.py, рестарт только timecode-bot, автооткат при сбое health. Guard и diff-check перед SSH, результат в Actions. Откат workflow через revert.
 
 ## 2026-12-30 — Telegram фото

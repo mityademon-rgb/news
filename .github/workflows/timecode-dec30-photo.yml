@@ -34,6 +34,7 @@ jobs:
           def collect(sql,args=()):
               try:return [dict(r) for r in db.execute(sql,args).fetchall()]
               except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
+          import hashlib
           import os,shutil,tempfile,ast,time
           root=pathlib.Path('/opt/timecode-bot/timecode-bot')
           p=root/'winter2027/winter_mode.py'
