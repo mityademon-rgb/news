@@ -34,6 +34,13 @@ jobs:
           def collect(sql,args=()):
               try:return [dict(r) for r in db.execute(sql,args).fetchall()]
               except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          for p in [root/'winter2027/winter_mode.py',root/'shared_media.py',root/'max_transport.py',root/'server.py']:
+           print(p.name)
+           for i,l in enumerate(p.read_text().splitlines(),1):
+            if (p.name=='winter_mode.py' and 182<=i<=205) or (p.name=='shared_media.py' and (l.startswith('def ') or l.startswith('import ') or 'S[' in l)) or (p.name=='max_transport.py' and 54<=i<=72) or (p.name=='server.py' and i<75 and 'TOKEN' in l):
+             if not re.search('[0-9]{6}|[A-Za-z0-9_-]{35}',l):print(i,l[:200])
+          print([l.split('=')[0] for l in pathlib.Path('/etc/timecode-bot.env').read_text().splitlines() if 'TOKEN' in l.split('=')[0]])
           import time,subprocess
           d=pathlib.Path('/var/lib/timecode-bot/gossip27')
           def inspect():
@@ -47,13 +54,5 @@ jobs:
             print('pending holiday',collect("select count(*) n from winter_2027_outbox where state='pending'"))
             logs=subprocess.run(['journalctl','-u','timecode-bot','--since','-5 minutes','-o','cat'],capture_output=True,text=True).stdout
             print(re.findall(r'G27 (?:installed|worker \w+|probe \w+)|\w+Error(?=:)',logs)[-10:])
-          assert (d/'ready').exists()
-          assert urllib.request.urlopen('http://127.0.0.1:8097/health',timeout=4).status==200
-          assert now.strftime('%Y-%m-%d')=='2026-12-30' and 9<=now.hour<22
-          (d/'enabled').touch(exist_ok=False)
-          for _ in range(20):
-           time.sleep(3)
-           with sqlite3.connect("file:"+str(d/'game.sqlite')+'?mode=ro',uri=True) as game:
-            if game.execute('select count(*) from jobs').fetchone()[0] and not game.execute("select count(*) from jobs where state in ('pending','sending')").fetchone()[0]:break
           inspect()
           PY
