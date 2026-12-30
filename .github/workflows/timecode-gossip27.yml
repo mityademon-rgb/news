@@ -34,14 +34,11 @@ jobs:
           def collect(sql,args=()):
               try:return [dict(r) for r in db.execute(sql,args).fetchall()]
               except sqlite3.Error as exc:return [{'error':type(exc).__name__}]
+          print(collect('pragma table_info(kimi_alias)'))
+          print(collect('select count(*) n from kimi_alias'))
           root=pathlib.Path('/opt/timecode-bot/timecode-bot')
-          print(now)
-          for p in [root/'server.py',root/'ai_provider.py',root/'max_transport.py',root/'winter2027/winter_mode.py']:
-           print(p.name)
+          for p in root.glob('*.py'):
            for i,l in enumerate(p.read_text().splitlines(),1):
-            if (p.name=='server.py' and (1118<=i<=1166 or 245<=i<=255 or 566<=i<=574)) or (p.name=='ai_provider.py' and ('def ' in l or 'kimi_request' in l)) or (p.name=='max_transport.py' and ('callback' in l or 'def ' in l)) or (p.name=='winter_mode.py' and 340<=i<=350):
-             if not re.search(r'secret|password|https:|@|[0-9]{6}|api_key|bearer',l,re.I):print(i,l[:210])
-          print(sorted(n for n in names if re.search('link|profile|identity|person|account|platform|alias',n)))
-          print(collect("select sign(id),role,enabled,count(*) n from users group by 1,2,3"))
-          print(collect("select sign(cast(chat as integer)),state,count(distinct chat) n from winter_2027_outbox where day=date('now','+3 hours') group by 1,2"))
+            if ('kimi_alias' in l or 'def canonical' in l or (p.name=='ai_provider.py' and 72<=i<=92)) and not re.search(r'secret|password|https:|@|[0-9]{6}|api_key|bearer',l,re.I):print(p.name,i,l[:200])
+          print(collect("select count(distinct chat) n from winter_2027_outbox where state='sent' and day=date('now','+3 hours') and cast(chat as integer) in (select id from users where role='admin')"))
           PY
