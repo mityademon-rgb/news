@@ -1,0 +1,54 @@
+name: TIMECODE New Year delivery audit 2026-12-31
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/timecode-newyear-delivery-20261231.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 2}
+      - name: Documentation guard
+        run: bash scripts/check-project-documentation.sh HEAD^ HEAD && git diff --check HEAD^ HEAD
+      - name: SSH credentials (not logged)
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+      - name: Aggregate delivery status only
+        run: |
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=12 root@217.149.24.242 'python3 -' <<'PY'
+          import collections, datetime, json, sqlite3, time
+          from zoneinfo import ZoneInfo
+          path='file:/var/lib/timecode-bot/timecode.db?mode=ro'
+          allowed={'sent','unreachable','failed','pending','sending'}
+          for attempt in range(4):
+              with sqlite3.connect(path,uri=True,timeout=10) as db:
+                  db.execute('pragma query_only=ON')
+                  rows=db.execute("select chat,kind,state from winter_2027_outbox where day=? and key in (?,?)",('2026-12-31','ny2027-2300:image','ny2027-2300:text')).fetchall()
+                  max_ids={r[0] for r in db.execute("select user_id from messenger_identities where platform='max'")}
+                  totals=collections.Counter()
+                  both=collections.defaultdict(list)
+                  for chat,kind,state in rows:
+                      cid=json.loads(chat)
+                      platform='MAX' if cid in max_ids else 'Telegram'
+                      kind=kind if kind in ('art','text') else 'other'
+                      state=state if state in allowed else 'other'
+                      totals[platform+':'+kind+':'+state]+=1
+                      both[(platform,cid)].append((kind,state))
+                  recipients=collections.Counter()
+                  for (platform,_), delivery in both.items():
+                      label='both_sent' if sorted(delivery)==[('art','sent'),('text','sent')] else 'not_both_sent'
+                      recipients[platform+':'+label]+=1
+                  print('NY_DELIVERY',json.dumps({'checked':datetime.datetime.now(ZoneInfo('Europe/Moscow')).isoformat(),'rows':len(rows),'totals':dict(totals),'recipients':dict(recipients)},sort_keys=True),flush=True)
+              if not any(k.endswith((':pending',':sending')) for k in totals):break
+              if attempt<3:time.sleep(30)
+          print('Read only; no send or restart')
+          PY
