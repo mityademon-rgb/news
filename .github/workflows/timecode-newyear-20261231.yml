@@ -1,0 +1,76 @@
+name: TIMECODE New Year scheduled greeting 2026-12-31
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/timecode-newyear-20261231.yml']
+permissions:
+  contents: read
+concurrency:
+  group: timecode-newyear-20261231
+  cancel-in-progress: false
+jobs:
+  schedule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - run: |
+          bash scripts/check-project-documentation.sh HEAD^ HEAD
+          git diff --check HEAD^ HEAD
+      - env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/timecode -o BatchMode=yes -o ConnectTimeout=12 root@217.149.24.242 'python3 -' <<'PY'
+          import base64,collections,datetime,hashlib,json,os,sqlite3,time
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          os.umask(0o077)
+          tz=ZoneInfo('Europe/Moscow')
+          day='2026-12-31'
+          due=int(datetime.datetime(2026,12,31,23,0,tzinfo=tz).timestamp())
+          assert datetime.datetime.now(tz).date().isoformat()==day
+          assert time.time()<due
+          srv=Path('/srv')
+          bodyfile=srv/'timecode-ny2027-body.txt'
+          parts=[srv/f'timecode-ny2027-image-part-{i}.b64' for i in range(6)]
+          body=bodyfile.read_text(encoding='utf-8')
+          assert body.strip().endswith('Ваш Дмитрий Витальевич.') and len(body)<4096
+          raw=base64.b64decode(''.join(f.read_text().strip() for f in parts),validate=True)
+          assert raw.startswith(b'\xff\xd8') and raw.endswith(b'\xff\xd9') and len(raw)==248565 or (raw.startswith(b'\xff\xd8') and 100000<len(raw)<2500000)
+          art=Path('/opt/timecode-bot/timecode-bot/winter2027/winter_2027_art')/'greeting-202612312300.jpg'
+          if art.exists(): assert art.read_bytes()==raw
+          else:
+              tmp=art.with_suffix('.tmp')
+              tmp.write_bytes(raw)
+              tmp.chmod(0o644)
+              tmp.replace(art)
+          directory=Path('/var/backups/timecode-announcements')
+          directory.mkdir(mode=0o700,exist_ok=True)
+          db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=rw',uri=True,timeout=20)
+          cols={r[1] for r in db.execute('pragma table_info(winter_2027_outbox)')}
+          assert {'day','key','chat','kind','body','keyboard','asset','priority','state','next_at'}<=cols
+          assert db.execute('pragma quick_check').fetchone()[0]=='ok'
+          assert not db.execute("select 1 from shared_photo_assets where photo=?",('winter-card:'+art.name,)).fetchone()
+          with sqlite3.connect(directory/f'ny2027-2300-{time.time_ns()}.sqlite3') as copy:db.backup(copy)
+          key='ny2027-2300'
+          targets=[r[0] for r in db.execute("select id from users where enabled=1")]
+          assert targets
+          booked=[]
+          for chat in targets:
+              booked.extend([(day,key+':image',json.dumps(chat),'art','','null',art.name,10,due),(day,key+':text',json.dumps(chat),'text',body,'null','',11,due)])
+          with db:
+              db.executemany("insert or ignore into winter_2027_outbox(day,key,chat,kind,body,keyboard,asset,priority,next_at) values(?,?,?,?,?,?,?,?,?)",booked)
+              rows=db.execute("select key,chat,state,next_at,kind from winter_2027_outbox where day=? and key in (?,?)",(day,key+':image',key+':text')).fetchall()
+              assert len(rows)==len(targets)*2 and all(r[2]=='pending' and r[3]==due for r in rows)
+          print('VERIFIED scheduled Moscow 23:00; active recipients',len(targets),'queued',len(rows),'kinds',dict(collections.Counter(r[4] for r in rows)))
+          print('IMAGE bytes',len(raw),'SHA256',hashlib.sha256(raw).hexdigest())
+          print('NO messages sent by this job')
+          for f in [bodyfile,*parts]:f.chmod(0o600)
+          PY
