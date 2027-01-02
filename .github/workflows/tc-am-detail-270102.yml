@@ -1,0 +1,56 @@
+name: TIME CODE tc-am-detail-270102
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/tc-am-detail-270102.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.event.head_commit.message == 'Проверка условий сторожа и статусов администратора без отправок и персональных данных.'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 5}
+      - name: Documentation guard
+        run: bash scripts/check-project-documentation.sh HEAD~1 HEAD && git diff --check HEAD~1 HEAD && git status --short
+      - name: SSH credentials (not logged)
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+      - name: Read live runtime and SQLite aggregates only
+        run: |
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -' <<'PY'
+          import json,sqlite3,datetime,pathlib,collections,subprocess,re
+          from zoneinfo import ZoneInfo
+          day='2027-01-02'
+          print('MSK',datetime.datetime.now(ZoneInfo('Europe/Moscow')))
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          print('handbook', (root/'PROJECT_AI_HANDBOOK.md').exists())
+          db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro',uri=True)
+          db.row_factory=sqlite3.Row
+          mx={str(x[0]) for x in db.execute("select user_id from messenger_identities where platform='max'")}
+          def safe(x):return re.sub(r'\d{5,}','_',str(x))[:50] if re.fullmatch('[a-zA-Z0-9_:. -]{1,90}',str(x)) else 'other'
+
+          import hashlib
+          for f,a,b in [('watchdog.py',1,170),('winter2027/winter_mode.py',332,380),('winter2027/winter_core.py',1,28),('PROJECT_AI_HANDBOOK.md',1,1400)]:
+           p=root/f
+           if not p.exists():continue
+           print(f,hashlib.sha256(p.read_bytes()).hexdigest())
+           for i,l in enumerate(p.read_text().splitlines(),1):
+            if i<a or i>b or not l.strip():continue
+            if f.endswith('.md') and not re.search('watchdog|winter|сторож|зимн',l,re.I):continue
+            if not re.search(r'\d{6,}|token|password|secret|http|@|[a-zA-Z0-9_-]{45}',l,re.I):print(i,l[:220])
+          print('role',list(map(tuple,db.execute('select role,enabled,count(*) from users group by role,enabled'))))
+          print('identities',[x[1] for x in db.execute('pragma table_info(messenger_identities)')])
+          for u in db.execute("select * from users where role in ('admin','owner') or name like 'Дмитрий%Витальевич%' or name like 'Дмитрий%Демченко%'"):
+           uid=str(u['id'])
+           print('owner candidate',('MAX' if uid in mx else 'TG'),safe(u['role']),u['enabled'],[(safe(x[0]),safe(x[1])) for x in db.execute("select key,state from winter_2027_outbox where day=? and trim(chat,'\"')=?",(day,uid))])
+          print(subprocess.run(['systemctl','list-timers','--all','--no-pager','timecode*'],capture_output=True,text=True).stdout)
+          print('END_DETAIL')
+          PY
