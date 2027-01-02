@@ -6,7 +6,6 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 TZ=ZoneInfo('Europe/Moscow')
 DIR=Path('/var/lib/timecode-bot/gossip27')
-BANK=(DIR/'gossip27.txt').read_text().strip().splitlines()
 TITLES=['🤫 Ходят слухи…','🎤 Неудобный вопрос','📰 Продолжи новость']
 def key(label,data):return [{'text':label,'callback_data':'g27:'+data}]
 MENU=[key('🤫 Пустить сплетню','new'),key('🏆 Рейтинг','rank')]
@@ -80,12 +79,14 @@ def ballot(c,uid,r):
  for offset in range(0,len(rows),6):
   chunk=rows[offset:offset+6]
   push(c,[uid],f"🗳 Выбери одну версию до {date(r['deadline']):%H:%M} мск. Всего версий — {len(rows)}. Дождись всех частей.\n\n"+'\n\n'.join(f"№{v['pos']}. {esc(v['body'])}" for v in chunk),[key('№'+str(v['pos']),f"pick:{r['id']}:{v['pos']}") for v in chunk],max(1,r['deadline']-clock()))
-def auto(c,a,k,q,slot,author=0):
- t=clock()
- c.execute("insert into rounds(author,origin,k,q,status,created,start,deadline,slot) values(?,?,?,?,'open',?,?,?,?)",(a[author][0] if author else 0,author,k,q,t,t,t+1800,slot))
- announce(c,a,live(c))
+def invite(c,a,d):
+ if d.hour not in (11,19) or d.minute>=15:return
+ slot='invite:'+d.strftime('%Y%m%d%H')
+ if not c.execute('insert or ignore into slots values(?)',(slot,)).rowcount:return
+ push(c,a,'🤫 Напоминаю, что в праздники вы можете запустить любую сплетню и выбрать победителя! Хотите сыграть? Нажмите «Пустить сплетню».',[key('🤫 Пустить сплетню','new')])
 def step(c,a):
  t=clock();d=date(t);r=live(c)
+ invite(c,a,d)
  if r and t>=r['deadline']:
   i=r['id'];rows=versions(c,i)
   if not rows:return finish(c,a,r,None)
@@ -100,20 +101,10 @@ def step(c,a):
   return
  if r:return
  if not 9<=d.hour<22:return
- if not one(c,"select 1 from rounds where slot='first'"):
-  admin=next(u for u in a if u in S['ADMINS'] and u>0)
-  return auto(c,a,0,BANK[0][1:],'first',admin)
  q=one(c,"select id from rounds where status='queue' order by id")
  if q:
   c.execute("update rounds set status='open',start=?,deadline=? where id=?",(t,t+1800,q[0]))
   return announce(c,a,live(c))
- if d.hour not in (11,15,19) or d.minute>=15:return
- slot=d.strftime('%Y%m%d%H')
- if not c.execute('insert or ignore into slots values(?)',(slot,)).rowcount:return
- start=int(d.replace(hour={11:0,15:11,19:15}[d.hour],minute=0,second=0).timestamp())
- if one(c,"select 1 from rounds where author!=0 and (start>=? or created>=?)",start,start):return
- idx=one(c,'select count(*) from rounds where author=0')[0]+1
- if idx<len(BANK):auto(c,a,int(BANK[idx][0]),BANK[idx][1:],slot)
 def handle(c,a,u,cmd,body=None):
  t=clock();person=a[u][0];r=live(c)
  def reply(s,kb=None):push(c,[u],s,kb,300)

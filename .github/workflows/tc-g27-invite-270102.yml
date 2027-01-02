@@ -1,0 +1,128 @@
+name: TIME CODE G27 invitations 20270102
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/tc-g27-invite-270102.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 5}
+      - name: Documentation guard
+        run: bash scripts/check-project-documentation.sh HEAD~1 HEAD && git diff --check HEAD~1 HEAD && git status --short
+      - name: SSH credentials (not logged)
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+      - name: Test, back up, install, verify
+        run: |
+          {
+          echo 'import base64'
+          printf 'source=base64.b64decode("'
+          base64 -w0 ops/gossip27/gossip.py
+          echo '")'
+          printf 'expected="'
+          git show HEAD~1:ops/gossip27/gossip.py | sha256sum | cut -d' ' -f1 | tr -d '\n'
+          echo '"'
+          cat <<'PY'
+          import hashlib, pathlib, sqlite3, types, tempfile, shutil, subprocess, time, urllib.request, ast, json, os
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          handbook=root/'PROJECT_AI_HANDBOOK.md'
+          memo=handbook.read_text()
+          assert len(memo)>500
+          print('Read live handbook',len(memo),'characters')
+          live=root/'winter2027/gossip27.py'
+          original=live.read_bytes()
+          assert hashlib.sha256(original).hexdigest()==expected,'Live source differs; stop without changes'
+          tree=ast.parse(source)
+          assert not any(isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=='auto' for n in ast.walk(tree))
+          game=types.ModuleType('g27_test')
+          exec(compile(source,'gossip27.py','exec'),game.__dict__)
+          with tempfile.TemporaryDirectory() as tmp:
+           game.DIR=pathlib.Path(tmp)
+           (game.DIR/'enabled').touch()
+           game.winter=types.SimpleNamespace(active=lambda t:True)
+           game.S={}
+           audience={101:(101,'TG test'),-101:(102,'MAX test')}
+           game.audience=lambda:audience
+           game.safe=lambda *a:True
+           game.init()
+           tz=ZoneInfo('Europe/Moscow')
+           def at(h,m=0):
+            game.clock=lambda:int(datetime(2027,1,2,h,m,tzinfo=tz).timestamp())
+           def counts():
+            with game.connect() as c:return c.execute('select count(*) from rounds').fetchone()[0],c.execute('select count(*) from jobs').fetchone()[0]
+           for h,m in [(10,0),(11,0),(11,2),(15,0),(19,0),(19,2),(20,0)]:
+            at(h,m)
+            with game.connect() as c:game.step(c,audience)
+           assert counts()==(0,4),counts()
+           with game.connect() as c:
+            assert c.execute("select count(*) from slots where id like 'invite:%'").fetchone()[0]==2
+            for row in c.execute('select text,kb from jobs'):
+             assert 'Напоминаю' in row['text'] and json.loads(row['kb'])[0][0]['callback_data']=='g27:new'
+           at(19,20)
+           with game.connect() as c:
+            game.handle(c,audience,101,'new')
+            game.handle(c,audience,101,'genre:0')
+            game.handle(c,audience,101,'text','Смешная новость тестовой редакции')
+            d=c.execute('select action from drafts where uid=101').fetchone()
+            task=game.handle(c,audience,101,'ok:'+d['action'][1:])
+           assert task and task[0]=='q'
+           game.submit(audience,101,task)
+           with game.connect() as c:
+            assert c.execute("select count(*) from rounds where status='queue' and author=101").fetchone()[0]==1
+            game.step(c,audience)
+            assert game.live(c)['author']==101
+           print('PASS 2 slots, TG/MAX invitations, dedup, zero automatic rounds, child button/draft/queue/start')
+          db=pathlib.Path('/var/lib/timecode-bot/gossip27/game.sqlite')
+          assert (db.parent/'enabled').exists()
+          def stats():
+           with sqlite3.connect('file:'+str(db)+'?mode=ro',uri=True) as c:
+            print('G27 rounds by status and author type',c.execute("select status,case when author=0 then 'bot' else 'participant' end,count(*) from rounds group by 1,2").fetchall())
+            print('G27 jobs',c.execute("select sign(target),state,count(*) from jobs group by 1,2").fetchall())
+          stats()
+          backup=pathlib.Path('/var/backups/timecode-gossip27')/('invite-'+str(int(time.time())))
+          backup.mkdir(mode=0o700)
+          shutil.copy2(live,backup/live.name)
+          staged=live.with_suffix('.invite.tmp')
+          def restart():
+           subprocess.run(['systemctl','restart','timecode-bot'],check=True,timeout=60)
+           for i in range(25):
+            time.sleep(1)
+            try:
+             with urllib.request.urlopen('http://127.0.0.1:8097/health',timeout=3) as r:
+              if r.status==200 and json.load(r)['ok']:break
+            except Exception:pass
+           else:raise RuntimeError('health')
+           pid=subprocess.check_output(['systemctl','show','-p','MainPID','--value','timecode-bot'],text=True).strip()
+           logs=subprocess.check_output(['journalctl','-u','timecode-bot','_PID='+pid,'-o','cat','-n','100'],text=True)
+           assert 'G27 installed' in logs
+          try:
+           shutil.copy2(live,staged)
+           staged.write_bytes(source)
+           staged.replace(live)
+           restart()
+           assert live.read_bytes()==source
+          except Exception:
+           shutil.copy2(backup/live.name,staged)
+           staged.replace(live)
+           restart()
+           raise
+          print('LIVE PASS',hashlib.sha256(live.read_bytes()).hexdigest(),'backup',backup)
+          stats()
+          note='\n\n## 02.01.2027 — G27: только сплетни участников\nПо поручению Мити: 11:00 и 19:00 МСК одно приглашение с кнопкой g27:new каждому подключённому участнику TG/MAX; окно 15 минут, dedup slots invite:YYYYMMDDHH. Автоматический банк и первый автоматический раунд удалены из пути запуска; законченные и текущие раунды сохранены, очередь и модерация прежние. live='+str(live)+'; backup='+str(backup/live.name)+'. Изолированные тесты слотов, кнопки, черновика и очереди пройдены, бот перезапущен, health 200, G27 installed; фактическая доставка первого нового напоминания ещё ожидается. Откат — вернуть резерв модуля и согласованно перезапустить только timecode-bot. Другие службы не трогали.\n'
+          with handbook.open('a') as f:f.write(note)
+          assert note.strip() in handbook.read_text()
+          print('Handbook updated')
+          PY
+          } | ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -'
