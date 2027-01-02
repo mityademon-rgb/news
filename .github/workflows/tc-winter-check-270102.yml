@@ -1,0 +1,50 @@
+name: TIME CODE tc-winter-check-270102
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/tc-winter-check-270102.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.event.head_commit.message == 'Сверка зимних ключей и маршрута кнопок перед настройкой контроля без отправок.'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 5}
+      - name: Documentation guard
+        run: bash scripts/check-project-documentation.sh HEAD~1 HEAD && git diff --check HEAD~1 HEAD && git status --short
+      - name: SSH credentials (not logged)
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+      - name: Read live runtime and SQLite aggregates only
+        run: |
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -' <<'PY'
+          import json,sqlite3,datetime,pathlib,collections,subprocess,re
+          from zoneinfo import ZoneInfo
+          day='2027-01-02'
+          print('MSK',datetime.datetime.now(ZoneInfo('Europe/Moscow')))
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          print('handbook', (root/'PROJECT_AI_HANDBOOK.md').exists())
+          db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro',uri=True)
+          db.row_factory=sqlite3.Row
+          mx={str(x[0]) for x in db.execute("select user_id from messenger_identities where platform='max'")}
+          def safe(x):return re.sub(r'\d{5,}','_',str(x))[:50] if re.fullmatch('[a-zA-Z0-9_:. -]{1,90}',str(x)) else 'other'
+
+          import os
+          for f in ['winter2027/winter_mode.py','winter2027/winter_core.py']:
+           for i,l in enumerate((root/f).read_text().splitlines(),1):
+            if re.search('send|queue|unreachable|state=|delivered|digest|slot|def tick|morning:text|keyboard|ADMIN',l) and not re.search(r'\d{6,}|token|password|secret|http|@',l,re.I):print(i,l[:155])
+          print('slots',list(map(tuple,db.execute("select distinct key from winter_2027_outbox where day='2026-12-30' limit 40"))))
+          print('envfiles',subprocess.run(['systemctl','show','-p','EnvironmentFiles','timecode-watchdog.service','timecode-bot.service'],capture_output=True,text=True).stdout)
+          print('flag',[l for l in pathlib.Path('/etc/timecode-bot.env').read_text().splitlines() if re.fullmatch('TIMECODE_WINTER_2027=[01]',l)])
+          print('admin-match',[(str(u[0]) in [v.strip() for l in pathlib.Path('/etc/timecode-bot.env').read_text().splitlines() if l.startswith('ADMIN_IDS=') for v in l.split('=',1)[1].strip('"').split(',')]) for u in db.execute("select id from users where role='admin'")])
+          print('admin-buttons',list(map(tuple,db.execute("select key,length(keyboard),state from winter_2027_outbox where day=? and trim(chat,'\"') in (select cast(id as text) from users where role='admin')",(day,)))))
+          print('END')
+          PY
