@@ -1,0 +1,51 @@
+name: TIME CODE G27 invitation delivery audit 20270102
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/tc-g27-invite-audit-270102.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 5}
+      - name: Documentation guard
+        run: bash scripts/check-project-documentation.sh HEAD~1 HEAD && git diff --check HEAD~1 HEAD
+      - name: SSH credentials (not logged)
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+      - name: Read-only aggregate audit
+        run: |
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -' <<'PY'
+          import hashlib, pathlib, sqlite3, json, subprocess, urllib.request
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          memo=(root/'PROJECT_AI_HANDBOOK.md').read_text()
+          assert len(memo)>500
+          print('Read live handbook',len(memo),'characters')
+          print('Source SHA256',hashlib.sha256((root/'winter2027/gossip27.py').read_bytes()).hexdigest())
+          print('Service',subprocess.check_output(['systemctl','is-active','timecode-bot'],text=True).strip())
+          with urllib.request.urlopen('http://127.0.0.1:8097/health',timeout=5) as r:
+           print('Local health',r.status)
+          tz=ZoneInfo('Europe/Moscow')
+          lo=int(datetime(2027,1,2,19,0,tzinfo=tz).timestamp())
+          hi=int(datetime(2027,1,2,19,30,tzinfo=tz).timestamp())
+          db='/var/lib/timecode-bot/gossip27/game.sqlite'
+          with sqlite3.connect('file:'+db+'?mode=ro',uri=True) as c:
+           print('Slot',c.execute("select count(*) from slots where id='invite:2027010219'").fetchone()[0])
+           where="text like ? and until between ? and ?"
+           args=('🤫 Напоминаю, что в праздники%',lo,hi)
+           print('Platform (1 TG, -1 MAX), state, count',c.execute("select sign(target),state,count(*) from jobs where "+where+" group by 1,2",args).fetchall())
+           buttons=[json.loads(row[0]) for row in c.execute("select kb from jobs where "+where,args)]
+           print('Buttons total',len(buttons),'correct',sum(bool(k and k[0] and k[0][0].get('callback_data')=='g27:new') for k in buttons))
+           print('New bot rounds',c.execute("select count(*) from rounds where author=0 and created>?",(1798878160,)).fetchone()[0])
+          PY
