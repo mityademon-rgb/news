@@ -1,0 +1,119 @@
+name: TIME CODE tc-winter-watch-270102
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/tc-winter-watch-270102.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.event.head_commit.message == 'Сторож сверяет зимний календарь и доставку без запуска обычных выпусков. Тесты, резерв watchdog.py в /var/backups/timecode-watchdog-20270102, без рестарта.'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 5}
+      - name: Documentation guard
+        run: bash scripts/check-project-documentation.sh HEAD~1 HEAD && git diff --check HEAD~1 HEAD && git status --short
+      - name: SSH credentials (not logged)
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+      - name: Read live runtime and SQLite aggregates only
+        run: |
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -' <<'PY'
+          import json,sqlite3,datetime,pathlib,collections,subprocess,re
+          from zoneinfo import ZoneInfo
+          day='2027-01-02'
+          print('MSK',datetime.datetime.now(ZoneInfo('Europe/Moscow')))
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          print('handbook', (root/'PROJECT_AI_HANDBOOK.md').exists())
+          db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro',uri=True)
+          db.row_factory=sqlite3.Row
+
+          import hashlib,shutil,os,tempfile,ast,sys
+          sys.dont_write_bytecode=True
+          sys.path.insert(0,str(root))
+          os.chdir(root)
+          p=root/'watchdog.py'
+          old=p.read_text()
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='94145c3a62b51e7cad3c9b1a8dc103814dd37e0ecafbac6260388ef8ddd2fe14'
+          helper="""def winter_status(c,now,calendar):
+              day=now.date().isoformat()
+              done={row[0] for row in c.execute('SELECT slot FROM winter_2027_jobs WHERE day=?',(day,))}
+              missing=[]
+              for slot,at,_ in calendar.slots(now):
+                  if now<=dt.datetime.combine(now.date(),dt.time.fromisoformat(at),TZ)+dt.timedelta(minutes=12):
+                      continue
+                  sent=c.execute("SELECT 1 FROM winter_2027_outbox WHERE day=? AND key=? AND state='sent' LIMIT 1",(day,slot+':text')).fetchone()
+                  if slot not in done or not sent:
+                      missing.append(('winter:'+slot,at))
+              pending=c.execute("SELECT count(*) FROM winter_2027_outbox WHERE day=? AND state IN ('pending','sending','failed') AND next_at<=?",(day,int(now.timestamp())-720)).fetchone()[0]
+              return missing,pending
+
+          def winter_enabled():
+              return 'TIMECODE_WINTER_2027=1' in command('systemctl','show','timecode-bot.service','-p','Environment','--value').stdout.split()
+
+
+          """
+          gate="""        if dt.date(2026,12,28)<=now.date()<=dt.date(2027,1,10) and winter_enabled():
+                      from winter2027 import winter_core
+                      if winter_core.active(now):
+                          return winter_status(c,now,winter_core)
+          """
+          branch="""            if slot.startswith('winter:'):
+                          alert(state,'missed-'+slot,'нет подтверждения праздничного выпуска '+at+' ('+slot[7:]+'). Проверьте зимнюю очередь.')
+                          continue
+          """
+          new=old.replace('def missing_and_pending(day):',helper+'def missing_and_pending(day):').replace('        slots={row',gate+'        slots={row').replace('            deadline=dt.datetime.combine',branch+'            deadline=dt.datetime.combine')
+          assert gate in new and branch in new
+          def verify(source):
+           import datetime as dt
+           from winter2027 import winter_core as wc
+           ns=dict(dt=dt,TZ=ZoneInfo('Europe/Moscow'),sqlite3=sqlite3,DB=pathlib.Path('/var/lib/timecode-bot/timecode.db'),subprocess=subprocess)
+           tree=ast.parse(source)
+           tree.body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('winter_status','winter_enabled','command','missing_and_pending')]
+           exec(compile(tree,'guard','exec'),ns)
+           assert ns['winter_enabled']()
+           assert not wc.active(dt.date(2027,1,11))
+           assert wc.slots(dt.date(2027,1,2))[1][1]=='12:00'
+           assert ns['winter_status'](db,dt.datetime(2027,1,2,10,19,tzinfo=ns['TZ']),wc)==([],0)
+           tmp=sqlite3.connect(':memory:')
+           tmp.execute('create table winter_2027_jobs(day,slot)')
+           tmp.execute('create table winter_2027_outbox(day,key,state,next_at)')
+           assert ns['winter_status'](tmp,dt.datetime(2027,1,2,10,19,tzinfo=ns['TZ']),wc)[0]==[('winter:morning','10:00')]
+           print('winter calendar tests passed')
+          verify(new)
+
+          assert new!=old
+          compile(new,str(p),'exec')
+          def replace_file(data):
+           fd,path=tempfile.mkstemp(dir=root)
+           try:
+            with os.fdopen(fd,'wb') as h:
+             h.write(data);h.flush();os.fsync(h.fileno())
+            shutil.copystat(p,path)
+            os.chown(path,p.stat().st_uid,p.stat().st_gid)
+            os.replace(path,p)
+           finally:
+            if os.path.exists(path):os.unlink(path)
+          backup=pathlib.Path('/var/backups/timecode-watchdog-20270102')
+          backup.mkdir(mode=0o700,exist_ok=False)
+          shutil.copy2(p,backup/p.name)
+          assert (backup/p.name).read_bytes()==p.read_bytes() and p.read_text()==old
+          replace_file(new.encode())
+          try:
+           assert p.read_text()==new
+           verify(p.read_text())
+           print('PATCH_OK',hashlib.sha256(p.read_bytes()).hexdigest())
+          except BaseException:
+           replace_file((backup/p.name).read_bytes())
+           raise
+
+          print('timer',subprocess.check_output(['systemctl','is-active','timecode-watchdog.timer'],text=True))
+          print('END')
+          PY
