@@ -1,0 +1,57 @@
+name: TIME CODE tc-keyboard-270102
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/tc-keyboard-270102.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.event.head_commit.message == 'Проверка формата кнопок и загрузки календаря. Без изменения данных.'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 5}
+      - name: Documentation guard
+        run: bash scripts/check-project-documentation.sh HEAD~1 HEAD && git diff --check HEAD~1 HEAD && git status --short
+      - name: SSH credentials (not logged)
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+      - name: Read live runtime and SQLite aggregates only
+        run: |
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -' <<'PY'
+          import json,sqlite3,datetime,pathlib,collections,subprocess,re
+          from zoneinfo import ZoneInfo
+          day='2027-01-02'
+          print('MSK',datetime.datetime.now(ZoneInfo('Europe/Moscow')))
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          print('handbook', (root/'PROJECT_AI_HANDBOOK.md').exists())
+          db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro',uri=True)
+          db.row_factory=sqlite3.Row
+
+          import hashlib,shutil,os,tempfile,ast,sys
+          sys.dont_write_bytecode=True
+          sys.path.insert(0,str(root))
+          os.chdir(root)
+          p=root/'watchdog.py'
+          old=p.read_text()
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='94145c3a62b51e7cad3c9b1a8dc103814dd37e0ecafbac6260388ef8ddd2fe14'
+
+          for f,a,b in [('winter2027/winter_mode.py',20,78),('winter2027/winter_mode.py',323,339),('winter2027/winter_core.py',63,78)]:
+           for i,l in enumerate((root/f).read_text().splitlines(),1):
+            if a<=i<=b and not re.search(r'\d{6,}|token|password|secret|http|@',l,re.I):print(i,l[:240])
+          for unit in ['timecode-bot','timecode-watchdog']:
+           s=subprocess.check_output(['systemctl','show',unit,'-p','Environment','--value'],text=True)
+           print(unit,'winter-on', 'TIMECODE_WINTER_2027=1' in s)
+          print('unit-flag',any('TIMECODE_WINTER_2027=1' in l for l in pathlib.Path('/etc/timecode-bot.env').read_text().splitlines()))
+          print('keyboard shape',[(type(k).__name__,len(k),type(k[0]).__name__,list(k[0][0].keys()) if isinstance(k[0],list) and isinstance(k[0][0],dict) else '') for k in [json.loads(db.execute("select keyboard from winter_2027_outbox where day=? and key='morning:text' and length(keyboard)>5 limit 1",(day,)).fetchone()[0])]])
+          for l in (root/'server.py').read_text().splitlines():
+           if re.search('^def (send|api|keyboard)|^TOKEN ?=|^ADMINS ?=|^def callback|winter_mode',l) and not re.search(r'\d{6}|http',l):print(l.split('=')[0] if l.startswith('TOKEN') else l[:110])
+          print('done')
+          PY
