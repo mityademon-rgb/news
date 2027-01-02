@@ -1,0 +1,55 @@
+name: TIME CODE AM delivery 2027-01-02
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/tc-am-270102.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.event.head_commit.message == 'Утро TIMECODE 02.01.2027. Только диагностика очередей и расписания, без отправок и перезапуска.'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 5}
+      - name: Documentation guard
+        run: bash scripts/check-project-documentation.sh HEAD~1 HEAD && git diff --check HEAD~1 HEAD && git status --short
+      - name: SSH credentials (not logged)
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+      - name: Read live runtime and SQLite aggregates only
+        run: |
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -' <<'PY'
+          import json,sqlite3,datetime,pathlib,collections,subprocess,re
+          from zoneinfo import ZoneInfo
+          day='2027-01-02'
+          print('MSK',datetime.datetime.now(ZoneInfo('Europe/Moscow')))
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          print('handbook', (root/'PROJECT_AI_HANDBOOK.md').exists())
+          db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro',uri=True)
+          db.row_factory=sqlite3.Row
+          mx={str(x[0]) for x in db.execute("select user_id from messenger_identities where platform='max'")}
+          def safe(x):return re.sub(r'\d{5,}','_',str(x))[:50] if re.fullmatch('[a-zA-Z0-9_:. -]{1,90}',str(x)) else 'other'
+          for t in ['sent','kimi_edition_jobs','kimi_editions','morning_checkins','notification_outbox','winter_2027_outbox','users']:
+           cols=[c[1] for c in db.execute('pragma table_info('+t+')')]
+           print(t,cols)
+           if 'day' not in cols:continue
+           counts=collections.Counter()
+           for r in db.execute('select * from '+t+' where day=?',(day,)):
+            p=('MAX' if str(r['chat']).strip('"') in mx else 'TG') if 'chat' in cols else '-'
+            counts[(p,)+tuple(safe(r[c]) for c in ['slot','period','key','message_key','state','status','delivered','attempts','alerted'] if c in cols)]+=1
+           print(t,list(counts.items())[:50])
+          for f in list(root.glob('*watch*.py'))+list(root.glob('winter2027/*.py'))+[root/'winter_mode.py',root/'server.py']:
+           if not f.exists():continue
+           for i,l in enumerate(f.read_text().splitlines()):
+            if re.search(r'digest-am|morning.checkin|09:00|10:00|winter.*active|active.*winter|def .*morning|def .*schedule|def .*watchdog',l,re.I) and not re.search(r'\d{6}|secret|token|password|http|@',l,re.I):print(f.name,i+1,l[:150])
+          logs=subprocess.run(['journalctl','-u','timecode-bot','--since','2027-01-02 04:00 UTC','--until','2027-01-02 08:00 UTC','-o','cat'],capture_output=True,text=True).stdout
+          print('errors',collections.Counter(re.findall(r'Forbidden|blocked by the user|429|timeout|Timed out|generation-or-editor-check-failed|Traceback|OperationalError|Bad Request|scheduler error|watchdog|digest-am|Kimi edition pending',logs,re.I)))
+          print('AM_DONE')
+          PY
