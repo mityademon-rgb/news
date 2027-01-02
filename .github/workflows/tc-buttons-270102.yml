@@ -1,0 +1,128 @@
+name: TIME CODE tc-buttons-270102
+on:
+  push:
+    branches: [boom-kadr-deploy]
+    paths: ['.github/workflows/tc-buttons-270102.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.event.head_commit.message == 'Кнопки переклички администратору утром и вечером. Резерв winter_mode.py в /var/backups/timecode-buttons-20270102, тесты, рестарт только бота и одна личная перекличка владельцу по согласованию.'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 5}
+      - name: Documentation guard
+        run: bash scripts/check-project-documentation.sh HEAD~1 HEAD && git diff --check HEAD~1 HEAD && git status --short
+      - name: SSH credentials (not logged)
+        env:
+          BOOM_SSH_KEY: ${{ secrets.BOOM_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BOOM_SSH_KEY" > ~/.ssh/timecode
+          chmod 600 ~/.ssh/timecode
+          ssh-keyscan -T 8 -H 217.149.24.242 > ~/.ssh/known_hosts
+      - name: Read live runtime and SQLite aggregates only
+        run: |
+          ssh -i ~/.ssh/timecode -o BatchMode=yes root@217.149.24.242 'python3 -' <<'PY'
+          import json,sqlite3,datetime,pathlib,collections,subprocess,re
+          from zoneinfo import ZoneInfo
+          day='2027-01-02'
+          print('MSK',datetime.datetime.now(ZoneInfo('Europe/Moscow')))
+          root=pathlib.Path('/opt/timecode-bot/timecode-bot')
+          print('handbook', (root/'PROJECT_AI_HANDBOOK.md').exists())
+          db=sqlite3.connect('file:/var/lib/timecode-bot/timecode.db?mode=ro',uri=True)
+          db.row_factory=sqlite3.Row
+
+          import hashlib,shutil,os,tempfile,ast,sys
+          sys.dont_write_bytecode=True
+          sys.path.insert(0,str(root))
+          os.chdir(root)
+          p=root/'winter2027/winter_mode.py'
+          old=p.read_text()
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='b1e5c163dc255802fb2c693e145c3978c1cfaf59980848291ec1fcb93df599d9'
+          import time,urllib.request
+          target=" buttons=(lambda uid:_game_button(uid,now)) if slot in ('photo_hunt','evening') else None"
+          assert old.count(target)==1
+          new=old.replace(target, """ buttons=(lambda uid:_buttons('am',day)) if slot=='morning' else (lambda uid:_buttons('pm',day)+_game_button(uid,now)) if slot=='evening' else (lambda uid:_game_button(uid,now)) if slot=='photo_hunt' else None""")
+          def verify(source):
+           tree=ast.parse(source)
+           fun=next(x for x in tree.body if isinstance(x,ast.FunctionDef) and x.name=='_announcement_copies')
+           val=next(x.value for x in fun.body if isinstance(x,ast.Assign) and x.targets[0].id=='buttons')
+           for slot,expected in [('morning',['am']),('evening',['pm','game']),('photo_hunt',['game'])]:
+            f=eval(compile(ast.Expression(val),'test','eval'),dict(slot=slot,day=day,now=None,_buttons=lambda a,b:[a],_game_button=lambda u,t:['game']))
+            assert f(1)==expected
+           print('admin keyboards verified')
+          verify(new)
+          def restart():
+           subprocess.run(['systemctl','restart','timecode-bot.service'],check=True,timeout=60)
+           for i in range(30):
+            time.sleep(1)
+            try:
+             with urllib.request.urlopen('http://127.0.0.1:8097/health',timeout=3) as r:
+              if json.load(r)['ok']:return
+            except Exception:pass
+           raise RuntimeError('health')
+
+          assert new!=old
+          compile(new,str(p),'exec')
+          def replace_file(data):
+           fd,path=tempfile.mkstemp(dir=p.parent)
+           try:
+            with os.fdopen(fd,'wb') as h:
+             h.write(data);h.flush();os.fsync(h.fileno())
+            shutil.copystat(p,path)
+            os.chown(path,p.stat().st_uid,p.stat().st_gid)
+            os.replace(path,p)
+           finally:
+            if os.path.exists(path):os.unlink(path)
+          backup=pathlib.Path('/var/backups/timecode-buttons-20270102')
+          backup.mkdir(mode=0o700,exist_ok=False)
+          shutil.copy2(p,backup/p.name)
+          assert (backup/p.name).read_bytes()==p.read_bytes() and p.read_text()==old
+          replace_file(new.encode())
+          try:
+           assert p.read_text()==new
+           verify(p.read_text())
+           restart()
+           print('PATCH_OK',hashlib.sha256(p.read_bytes()).hexdigest())
+          except BaseException:
+           replace_file((backup/p.name).read_bytes())
+           restart()
+           raise
+
+          import shlex
+          env={}
+          for line in pathlib.Path('/etc/timecode-bot.env').read_text().splitlines():
+           if '=' in line and not line.startswith('#'):
+            k,v=line.split('=',1)
+            if k.strip() in ('ADMIN_IDS','TOKEN','BOT_TOKEN','TELEGRAM_BOT_TOKEN','TELEGRAM_TOKEN','TG_BOT_TOKEN','TIMECODE_BOT_TOKEN'):
+             env[k.strip()]=(shlex.split(v) or [''])[0]
+          admins=[int(a) for a in env['ADMIN_IDS'].split(',') if a.strip().isdigit()]
+          owners=[u[0] for u in db.execute("select id from users where role='admin' and enabled=1") if u[0] in admins]
+          assert len(owners)==1
+          uid=owners[0]
+          rows=db.execute("select body,keyboard from winter_2027_outbox where day=? and key='morning:text' and chat=? and state='sent'",(day,json.dumps(uid))).fetchall()
+          assert len(rows)==1 and not json.loads(rows[0][1])
+          kb=json.loads(db.execute("select keyboard from winter_2027_outbox where day=? and key='morning:text' and length(keyboard)>5 and state='sent' limit 1",(day,)).fetchone()[0])
+          assert len(kb)>1 and all(len(row)==1 and row[0]['callback_data']==f'w27:am:{i}:{day}' for i,row in enumerate(kb))
+          now=datetime.datetime.now(ZoneInfo('Europe/Moscow'))
+          assert now.date().isoformat()==day and 10<=now.hour<12
+          tokens=[v for k,v in env.items() if re.fullmatch(r'\d+:[\w-]{25,}',v)]
+          assert len(set(tokens))==1,'token selection'
+          marker=backup/'admin-send-once'
+          marker.touch(exist_ok=False)
+          payload=dict(chat_id=uid,text='Утренняя перекличка TIMECODE ☀️\nВыбирай своё настроение. Ответы принимаю до 12:00.',reply_markup={'inline_keyboard':kb})
+          try:
+           req=urllib.request.Request('https://api.telegram.org/bot'+tokens[0]+'/sendMessage',data=json.dumps(payload).encode(),headers={'Content-Type':'application/json'})
+           with urllib.request.urlopen(req,timeout=18) as response:res=json.load(response)
+          except Exception as exc:
+           print('SEND_ERROR',type(exc).__name__,getattr(exc,'code',None))
+           sys.exit(1)
+          assert res['ok'] and res['result']['chat']['id']==uid and len(res['result']['reply_markup']['inline_keyboard'])==len(kb)
+          print('TG_ADMIN_CONFIRMED',len(kb))
+          print('watchdog',hashlib.sha256((root/'watchdog.py').read_bytes()).hexdigest())
+          print('health',subprocess.check_output(['systemctl','is-active','timecode-bot','timecode-watchdog.timer'],text=True))
+          print('END')
+          PY
